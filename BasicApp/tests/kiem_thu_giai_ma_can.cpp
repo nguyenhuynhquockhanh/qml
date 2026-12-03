@@ -35,6 +35,8 @@ int main(int argc, char *argv[])
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9})) == Kind::Motion);
     CHECK(model.motionValid() && model.rpm() == 210 && model.speed() == 185);
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x1B, 0xF0})) == Kind::Motion);
+    CHECK(model.rpm() == 210 && model.speed() == 185); // one noisy sample
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x1B, 0xF0})) == Kind::Motion);
     CHECK(model.rpm() == 270 && model.speed() == 240);
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xF1})) == Kind::Ignored);
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x15})) == Kind::Ignored);
@@ -44,6 +46,8 @@ int main(int argc, char *argv[])
     CHECK(decoder.applyFrame(makeFrame(0x080, {0xD0, 0x00})) == Kind::Ignored);
     CHECK(decoder.applyFrame(makeFrame(0x023, {0x15, 0xB9})) == Kind::Ignored);
     CHECK(model.motionValid() && model.rpm() == 270 && model.speed() == 240);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0, 0})) == Kind::Motion);
+    CHECK(model.speed() == 240);
     CHECK(decoder.applyFrame(makeFrame(0x021, {0, 0})) == Kind::Motion);
     CHECK(model.motionValid() && model.speed() == 0 && model.rpm() == 0);
     model.clearMotion();
@@ -73,10 +77,12 @@ int main(int argc, char *argv[])
     // 0x030 layout is three level/distance pairs: left, front, right.
     CHECK(decoder.applyFrame(makeFrame(0x030, {1, 100, 2, 40, 3, 10}))
           == Kind::BlindSpots);
-    CHECK(!model.blindLeft() && model.blindRight());
+    CHECK(model.blindLeft() && model.blindRight());
     CHECK(decoder.applyFrame(makeFrame(0x030, {2, 50, 3, 10, 1, 51}))
           == Kind::BlindSpots);
-    CHECK(model.blindLeft() && !model.blindRight());
+    CHECK(model.blindLeft() && model.blindRight());
+    CHECK(decoder.applyFrame(makeFrame(0x030, {1, 101, 1, 70, 1, 254})) == Kind::BlindSpots);
+    CHECK(!model.blindLeft() && !model.blindRight());
     CHECK(decoder.applyFrame(makeFrame(0x030, {0xFF, 0xFF, 3, 10, 3, 20}))
           == Kind::BlindSpots);
     CHECK(!model.blindLeft() && model.blindRight());
@@ -115,17 +121,40 @@ int main(int argc, char *argv[])
     CHECK(decoder.applyFrame(makeFrame(0x070, {72, 95})) == Kind::FuelCoolant);
     CHECK(model.fuelValid() && model.fuelPercent() == 72);
     CHECK(model.coolantValid() && model.coolantC() == 95);
-    CHECK(decoder.applyFrame(makeFrame(0x070, {0xFF, 94})) == Kind::FuelCoolant);
-    CHECK(!model.fuelValid() && model.coolantValid() && model.coolantC() == 94);
-    CHECK(decoder.applyFrame(makeFrame(0x070, {0, 0xFF})) == Kind::FuelCoolant);
-    CHECK(model.fuelValid() && model.fuelPercent() == 0 && !model.coolantValid());
-    CHECK(decoder.applyFrame(makeFrame(0x070, {101, 28})) == Kind::FuelCoolant);
-    CHECK(!model.fuelValid() && model.coolantValid() && model.coolantC() == 28);
+    CHECK(decoder.applyFrame(makeFrame(0x070, {0xFF, 94})) == Kind::Coolant);
+    CHECK(model.fuelValid() && model.fuelPercent() == 72 && model.coolantValid());
+    CHECK(decoder.applyFrame(makeFrame(0x070, {0, 0xFF})) == Kind::Fuel);
+    CHECK(model.fuelPercent() == 72 && model.coolantValid()); // isolated spike
+    CHECK(decoder.applyFrame(makeFrame(0x070, {0, 0xFF})) == Kind::Fuel);
+    CHECK(model.fuelValid() && model.fuelPercent() == 0);
+    CHECK(decoder.applyFrame(makeFrame(0x070, {0xFF, 0xFF})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x070, {101, 101})) == Kind::Ignored);
     CHECK(decoder.applyFrame(makeFrame(0x070, {0xFF, 0xFF, 0})) == Kind::Ignored);
-    CHECK(model.coolantValid() && model.coolantC() == 28);
+    model.clearFuel(); // stale fuel, coolant still fresh
+    CHECK(!model.fuelValid() && model.coolantValid());
+    model.clearCoolant();
+    CHECK(!model.coolantValid());
+    CHECK(decoder.applyFrame(makeFrame(0x070, {100, 1})) == Kind::FuelCoolant);
+    CHECK(model.coolantC() == 1 && model.fuelPercent() == 100);
+    CHECK(decoder.applyFrame(makeFrame(0x070, {100, 100})) == Kind::FuelCoolant);
+    CHECK(model.coolantC() == 1);
+    CHECK(decoder.applyFrame(makeFrame(0x070, {100, 100})) == Kind::FuelCoolant);
+    CHECK(model.coolantC() == 100);
+
+    CHECK(model.ccState() < 0);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {1, 2, 0, 1, 1, 60, 60, 0})) == Kind::AdasStatus);
+    CHECK(model.ccState() == 2 && model.accState() == 0 && model.aebState() == 1);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {1, 0, 9, 5, 32, 0, 0, 6})) == Kind::AdasStatus);
+    CHECK(model.accState() == 9 && model.aebState() == 5 && model.adasReason() == 6);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {1, 0, 10, 0, 0, 0, 0, 0})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {1, 0, 0})) == Kind::Ignored);
+    CHECK(model.accState() == 9);
 
     CHECK(decoder.applyFrame(makeFrame(0x040, {0})) == Kind::Ignored);
-    CHECK(decoder.applyFrame(makeFrame(0x050, {1})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x050, {6})) == Kind::RequestedMode);
+    CHECK(model.requestedModes() == 6 && model.ccState() == 0);
+    CHECK(decoder.applyFrame(makeFrame(0x050, {7})) == Kind::Ignored);
+    CHECK(model.requestedModes() == 6);
     CHECK(decoder.applyFrame(makeFrame(0x051, {0, 0, 0, 0, 0, 0, 0, 0})) == Kind::Ignored);
     decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9}));
     decoder.applyFrame(makeFrame(0x010, {1}));
@@ -138,6 +167,7 @@ int main(int argc, char *argv[])
     CHECK(!model.braking() && !model.blindLeft() && !model.blindRight());
     CHECK(!model.turnLeft() && !model.turnRight());
     CHECK(!model.fuelValid() && !model.coolantValid());
+    CHECK(model.ccState() == -1 && model.accState() == -1 && model.aebState() == -1);
 
     qInfo() << "Cluster CAN protocol tests passed";
     return 0;

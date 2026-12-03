@@ -12,30 +12,37 @@
 
 namespace {
 constexpr int reconnectMs = 2000;
-constexpr int staleDataMs = 3000;
+constexpr int staleBrakeMs = 250;
+constexpr int staleFastTelemetryMs = 350;
+constexpr int staleFuelCoolantMs = 2500;
+constexpr canid_t standardDataFrameMask = CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG;
 }
 
 CanTelemetrySource::CanTelemetrySource(
-        EcuDataModel *model, const QString &interfaceName,
-        double motorRpmAt240Kmh, QObject *parent)
+        EcuDataModel *model, const QString &interfaceName, QObject *parent)
     : QObject(parent), m_model(model), m_interfaceName(interfaceName),
-      m_decoder(model, motorRpmAt240Kmh)
+      m_decoder(model)
 {
     m_reconnectTimer.setInterval(reconnectMs);
     connect(&m_reconnectTimer, &QTimer::timeout,
             this, &CanTelemetrySource::connectSocket);
 
-    for (QTimer *timer : { &m_motionStaleTimer, &m_brakeStaleTimer,
-                           &m_blindStaleTimer }) {
-        timer->setSingleShot(true);
-        timer->setInterval(staleDataMs);
-    }
-    connect(&m_motionStaleTimer, &QTimer::timeout,
-            m_model, &EcuDataModel::clearMotion);
-    connect(&m_brakeStaleTimer, &QTimer::timeout,
-            m_model, &EcuDataModel::clearBraking);
-    connect(&m_blindStaleTimer, &QTimer::timeout,
-            m_model, &EcuDataModel::clearBlindSpots);
+    const auto configureStaleTimer = [this](QTimer &timer, int intervalMs,
+                                            void (EcuDataModel::*clear)()) {
+        timer.setSingleShot(true);
+        timer.setTimerType(Qt::PreciseTimer);
+        timer.setInterval(intervalMs);
+        connect(&timer, &QTimer::timeout, m_model, clear);
+    };
+    configureStaleTimer(m_adasBrakeStaleTimer, staleBrakeMs, &EcuDataModel::clearAdasBrake);
+    configureStaleTimer(m_ecmBrakeStaleTimer, staleBrakeMs, &EcuDataModel::clearEcmBrake);
+    configureStaleTimer(m_motionStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearMotion);
+    configureStaleTimer(m_blindStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearBlindSpots);
+    configureStaleTimer(m_turnStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearTurnSignals);
+    configureStaleTimer(m_modeStaleTimer, 500, &EcuDataModel::clearRequestedModes);
+    configureStaleTimer(m_statusStaleTimer, 500, &EcuDataModel::clearAdasStatus);
+    configureStaleTimer(m_fuelStaleTimer, staleFuelCoolantMs, &EcuDataModel::clearFuel);
+    configureStaleTimer(m_coolantStaleTimer, staleFuelCoolantMs, &EcuDataModel::clearCoolant);
 }
 
 CanTelemetrySource::~CanTelemetrySource()
@@ -95,9 +102,14 @@ void CanTelemetrySource::connectSocket()
     }
 
     const can_filter filters[] = {
-        { 0x020, CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG },
-        { 0x030, CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG },
-        { 0x080, CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG }
+        { 0x010, standardDataFrameMask },
+        { 0x011, standardDataFrameMask },
+        { 0x021, standardDataFrameMask },
+        { 0x030, standardDataFrameMask },
+        { 0x050, standardDataFrameMask },
+        { 0x051, standardDataFrameMask },
+        { 0x060, standardDataFrameMask },
+        { 0x070, standardDataFrameMask }
     };
     sockaddr_can address = {};
     address.can_family = AF_CAN;
@@ -111,7 +123,7 @@ void CanTelemetrySource::connectSocket()
         m_notifier = new QSocketNotifier(fd, QSocketNotifier::Read, this);
         connect(m_notifier, &QSocketNotifier::activated,
                 this, &CanTelemetrySource::readAvailable);
-        qInfo() << "CAN telemetry connected:" << m_interfaceName;
+        qInfo() << "CAN socket bound:" << m_interfaceName;
         return;
     }
 
@@ -133,11 +145,33 @@ void CanTelemetrySource::readAvailable()
             case CanTelemetryDecoder::Motion:
                 m_motionStaleTimer.start();
                 break;
-            case CanTelemetryDecoder::Braking:
-                m_brakeStaleTimer.start();
+            case CanTelemetryDecoder::AdasBrake:
+                m_adasBrakeStaleTimer.start();
+                break;
+            case CanTelemetryDecoder::EcmBrake:
+                m_ecmBrakeStaleTimer.start();
                 break;
             case CanTelemetryDecoder::BlindSpots:
                 m_blindStaleTimer.start();
+                break;
+            case CanTelemetryDecoder::TurnSignals:
+                m_turnStaleTimer.start();
+                break;
+            case CanTelemetryDecoder::RequestedMode:
+                m_modeStaleTimer.start();
+                break;
+            case CanTelemetryDecoder::AdasStatus:
+                m_statusStaleTimer.start();
+                break;
+            case CanTelemetryDecoder::Fuel:
+                m_fuelStaleTimer.start();
+                break;
+            case CanTelemetryDecoder::Coolant:
+                m_coolantStaleTimer.start();
+                break;
+            case CanTelemetryDecoder::FuelCoolant:
+                m_fuelStaleTimer.start();
+                m_coolantStaleTimer.start();
                 break;
             case CanTelemetryDecoder::Ignored:
                 break;
@@ -167,7 +201,13 @@ void CanTelemetrySource::disconnectSocket(const QString &reason)
     ::close(m_fd);
     m_fd = -1;
     m_motionStaleTimer.stop();
-    m_brakeStaleTimer.stop();
+    m_adasBrakeStaleTimer.stop();
+    m_ecmBrakeStaleTimer.stop();
     m_blindStaleTimer.stop();
+    m_turnStaleTimer.stop();
+    m_modeStaleTimer.stop();
+    m_statusStaleTimer.stop();
+    m_fuelStaleTimer.stop();
+    m_coolantStaleTimer.stop();
     m_model->clear();
 }

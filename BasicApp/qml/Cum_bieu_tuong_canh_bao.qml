@@ -35,7 +35,7 @@ Item {
                 smooth: true
                 mipmap: true
                 opacity: 0.78
-                visible: !modelData.brake || root.braking
+                visible: modelData.brake && root.braking
             }
         }
     }

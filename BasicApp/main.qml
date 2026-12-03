@@ -22,21 +22,24 @@ Window {
     title: "Instrument Cluster"
     color: "#e8ecef"
 
-    // qmlscene khong co backend C++; gia tri mac dinh la 0.
-    readonly property real speedVal: typeof ecuTelemetry !== "undefined"
-                                     ? ecuTelemetry.speed : 0
-    readonly property real rpmVal: typeof ecuTelemetry !== "undefined"
-                                   ? ecuTelemetry.rpm : 0
-    readonly property bool braking: typeof ecuTelemetry !== "undefined"
-                                    && ecuTelemetry.braking
-    readonly property bool blindLeftActive:
-        typeof ecuTelemetry !== "undefined" && ecuTelemetry.blindLeft
-    readonly property bool blindRightActive:
-        typeof ecuTelemetry !== "undefined" && ecuTelemetry.blindRight
+    readonly property bool hasTelemetry: typeof ecuTelemetry !== "undefined"
+    readonly property real speedVal: hasTelemetry ? ecuTelemetry.speed : 0
+    readonly property real rpmVal: hasTelemetry ? ecuTelemetry.rpm : 0
+    readonly property bool motionValid: hasTelemetry && ecuTelemetry.motionValid
+    readonly property bool braking: hasTelemetry && ecuTelemetry.braking
+    readonly property bool turnLeft: hasTelemetry && ecuTelemetry.turnLeft
+    readonly property bool turnRight: hasTelemetry && ecuTelemetry.turnRight
+    readonly property bool blindLeftActive: hasTelemetry && ecuTelemetry.blindLeft
+    readonly property bool blindRightActive: hasTelemetry && ecuTelemetry.blindRight
+    readonly property int fuelPercent: hasTelemetry ? ecuTelemetry.fuelPercent : 0
+    readonly property bool fuelValid: hasTelemetry && ecuTelemetry.fuelValid
+    readonly property int coolantC: hasTelemetry ? ecuTelemetry.coolantC : 0
+    readonly property bool coolantValid: hasTelemetry && ecuTelemetry.coolantValid
     property date currentDateTime: new Date()
-    property int ambientTemperature: 20
     property string driveMode: "Driving"
-    property int remainingRange: 450
+    readonly property int remainingRange: fuelValid
+        ? Math.round(fuelPercent * tankLiters / fuelLitersPer100Km)
+        : -1
     property int odometer: 12580
 
     Timer {
@@ -55,11 +58,22 @@ Window {
         runningOnEglfs: window.runningOnEglfs
         speedVal: window.speedVal
         rpmVal: window.rpmVal
+        motionValid: window.motionValid
         braking: window.braking
+        turnLeft: window.turnLeft
+        turnRight: window.turnRight
+        fuelPercent: window.fuelPercent
+        fuelValid: window.fuelValid
+        coolantC: window.coolantC
+        coolantValid: window.coolantValid
         blindLeftActive: window.blindLeftActive
         blindRightActive: window.blindRightActive
         currentDateTime: window.currentDateTime
-        ambientTemperature: window.ambientTemperature
+        requestedModes: window.hasTelemetry ? ecuTelemetry.requestedModes : -1
+        ccState: window.hasTelemetry ? ecuTelemetry.ccState : -1
+        accState: window.hasTelemetry ? ecuTelemetry.accState : -1
+        aebState: window.hasTelemetry ? ecuTelemetry.aebState : -1
+        adasReason: window.hasTelemetry ? ecuTelemetry.adasReason : -1
         driveMode: window.driveMode
         remainingRange: window.remainingRange
         odometer: window.odometer

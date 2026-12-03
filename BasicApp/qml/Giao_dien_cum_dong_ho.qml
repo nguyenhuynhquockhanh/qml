@@ -10,13 +10,24 @@ Item {
     property bool runningOnEglfs: false
     property real speedVal: 0
     property real rpmVal: 0
+    property bool motionValid: false
     property bool braking: false
+    property bool turnLeft: false
+    property bool turnRight: false
     property bool blindLeftActive: false
     property bool blindRightActive: false
+    property int fuelPercent: 0
+    property bool fuelValid: false
+    property int coolantC: 0
+    property bool coolantValid: false
     property date currentDateTime: new Date()
-    property int ambientTemperature: 20
+    property int requestedModes: -1
+    property int ccState: -1
+    property int accState: -1
+    property int aebState: -1
+    property int adasReason: -1
     property string driveMode: "Driving"
-    property int remainingRange: 450
+    property int remainingRange: -1
     property int odometer: 12580
 
     // qmlscene doc file trong images/; Pi doc anh da cai qua image provider.
@@ -37,6 +48,12 @@ Item {
         z: 2
         speedVal: root.speedVal
         rpmVal: root.rpmVal
+        speedValid: root.motionValid
+        rpmValid: root.motionValid
+        fuelPercent: root.fuelPercent
+        fuelValid: root.fuelValid
+        coolantC: root.coolantC
+        coolantValid: root.coolantValid
         rasterScale: root.rasterScale
         imagePrefix: root.imagePrefix
     }
@@ -49,7 +66,11 @@ Item {
     Thong_tin_phia_tren {
         z: 4
         currentDateTime: root.currentDateTime
-        ambientTemperature: root.ambientTemperature
+        requestedModes: root.requestedModes
+        ccState: root.ccState
+        accState: root.accState
+        aebState: root.aebState
+        adasReason: root.adasReason
     }
 
     Thong_tin_hanh_trinh {
@@ -75,6 +96,8 @@ Item {
         z: 16
         blindLeftActive: root.blindLeftActive
         blindRightActive: root.blindRightActive
+        turnLeft: root.turnLeft
+        turnRight: root.turnRight
         detailRenderScale: root.detailRenderScale
         imagePrefix: root.imagePrefix
     }

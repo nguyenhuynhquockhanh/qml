@@ -10,6 +10,15 @@
 
 #include <cmath>
 
+namespace {
+double positiveSetting(const char *name, double fallback)
+{
+    bool ok = false;
+    const double value = qgetenv(name).toDouble(&ok);
+    return ok && std::isfinite(value) && value > 0.0 ? value : fallback;
+}
+}
+
 int main(int argc, char *argv[])
 {
     const bool eglfs = cauHinhDoHoa(argc, argv);
@@ -19,21 +28,18 @@ int main(int argc, char *argv[])
     const QString interfaceName = configuredInterface.isEmpty()
             ? QStringLiteral("can0")
             : QString::fromLocal8Bit(configuredInterface);
-    bool calibrationOk = false;
-    const double configuredRpm = qgetenv("ECU_MOTOR_RPM_AT_240KMH")
-            .toDouble(&calibrationOk);
-    const double motorRpmAt240Kmh = calibrationOk
-            && std::isfinite(configuredRpm) && configuredRpm > 0
-            ? configuredRpm : 280.0;
 
     EcuDataModel ecuData;
-    CanTelemetrySource canSource(&ecuData, interfaceName, motorRpmAt240Kmh);
+    CanTelemetrySource canSource(&ecuData, interfaceName);
     canSource.start();
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("piEglfs"), eglfs);
-    engine.rootContext()->setContextProperty(QStringLiteral("ecuTelemetry"),
-                                             &ecuData);
+    engine.rootContext()->setContextProperty(QStringLiteral("ecuTelemetry"), &ecuData);
+    engine.rootContext()->setContextProperty(QStringLiteral("tankLiters"),
+                                             positiveSetting("ECU_TANK_LITERS", 45.0));
+    engine.rootContext()->setContextProperty(QStringLiteral("fuelLitersPer100Km"),
+                                             positiveSetting("ECU_FUEL_L_PER_100_KM", 7.0));
     if (eglfs) {
         engine.addImageProvider(QStringLiteral("dashboard"),
                                 new NhaCungCapAnh(

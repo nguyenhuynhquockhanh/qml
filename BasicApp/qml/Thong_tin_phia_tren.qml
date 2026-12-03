@@ -5,9 +5,33 @@ Item {
     width: 1024
     height: 600
     property date currentDateTime: new Date()
-    property int ambientTemperature: 20
+    property int requestedModes: -1
+    property int ccState: -1
+    property int accState: -1
+    property int aebState: -1
+    property int adasReason: -1
 
-    // Cum thong tin tren cung: gio/ngay, cap so va nhiet do moi truong.
+    readonly property var ccLabels: ["OFF", "STANDBY", "ACTIVE", "OVERRIDE", "SUSPENDED", "FAULT"]
+    readonly property var accLabels: ["OFF", "STANDBY", "CRUISE", "FOLLOW", "OVERRIDE",
+                                     "STOPPING", "STOPPED", "HOLD", "SUSPENDED", "FAULT"]
+    readonly property var aebLabels: ["OFF", "READY", "WARNING", "BRAKING", "RECOVERY", "FAULT"]
+    readonly property var reasonLabels: ["", "RESELECT", "MODE", "MODE TIMEOUT", "SPEED TIMEOUT",
+                                         "PEDAL TIMEOUT", "FRONT SENSOR", "DRIVER BRAKE", "AEB",
+                                         "OVERRIDE LIMIT", "SPEED RANGE", "CAN", "TASK"]
+    readonly property bool aebPriority: aebState >= 2 && aebState <= 4
+    readonly property string requestedCruise: requestedModes < 0 ? ""
+        : (requestedModes & 2) ? "CC" : (requestedModes & 1) ? "ACC" : ""
+    readonly property bool pendingRequest: !aebPriority && requestedCruise !== ""
+        && ccState <= 0 && accState <= 0
+    readonly property string modeName: pendingRequest ? requestedCruise : aebPriority ? "AEB" : accState > 0 ? "ACC"
+                                       : ccState > 0 ? "CC" : aebState > 0 ? "AEB" : "ADAS"
+    readonly property string stateText: pendingRequest ? "REQUESTED" : aebState < 0 ? "—" : aebPriority ? aebLabels[aebState]
+        : accState > 0 ? accLabels[accState] : ccState > 0 ? ccLabels[ccState] : aebLabels[aebState]
+    readonly property string detailText: adasReason > 0 && adasReason < reasonLabels.length
+        && (stateText === "FAULT" || stateText === "SUSPENDED" || stateText === "STANDBY")
+        ? stateText + " · " + reasonLabels[adasReason] : stateText
+
+    // Cum thong tin tren cung: gio/ngay, cap so va trang thai ADAS.
     Item {
         id: topInformation
         z: 4
@@ -48,15 +72,29 @@ Item {
             font.weight: Font.Medium
         }
 
-        Text {
-            x: 220
-            y: 1
-            width: 100
-            horizontalAlignment: Text.AlignHCenter
-            text: root.ambientTemperature + "\u00b0C"
-            color: "#e9f0f5"
-            font.pixelSize: 17
-            font.weight: Font.Medium
+        Column {
+            x: 208
+            y: 0
+            width: 122
+            spacing: 0
+
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: root.modeName
+                color: root.aebState === 3 ? "#ff4665" : "#e9f0f5"
+                font.pixelSize: 17
+                font.weight: Font.Medium
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: root.detailText
+                color: root.stateText === "FAULT" || root.aebPriority ? "#ffb063" : "#9ab5c5"
+                font.pixelSize: 10
+                minimumPixelSize: 8
+                fontSizeMode: Text.HorizontalFit
+            }
         }
 
         Rectangle {

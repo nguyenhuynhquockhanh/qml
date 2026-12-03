@@ -5,13 +5,13 @@ Item {
     width: 1024
     height: 600
     property string driveMode: "Driving"
-    property int remainingRange: 450
+    property int remainingRange: -1
     property int odometer: 12580
     property real detailRenderScale: 2
 
     Text {
         z: 4
-        x: 430
+        anchors.horizontalCenter: parent.horizontalCenter
         y: 176
         width: 170
         horizontalAlignment: Text.AlignHCenter
@@ -24,9 +24,9 @@ Item {
     Item {
         id: rangeInformation
         z: 4
-        x: 415
+        anchors.horizontalCenter: parent.horizontalCenter
         y: 201
-        width: 202
+        width: 42 + rangeValue.implicitWidth + (rangeUnit.visible ? 9 + rangeUnit.implicitWidth : 0)
         height: 43
 
         Canvas {
@@ -62,18 +62,22 @@ Item {
         }
 
         Text {
+            id: rangeValue
             x: 42
             y: -1
-            text: root.remainingRange
+            text: root.remainingRange >= 0 ? root.remainingRange.toString() : "—"
             color: "#e7eef3"
             font.pixelSize: 29
             font.weight: Font.Medium
         }
 
         Text {
-            x: 108
+            id: rangeUnit
+            anchors.left: rangeValue.right
+            anchors.leftMargin: 9
             y: 11
             text: "km"
+            visible: root.remainingRange >= 0
             color: "#aabac5"
             font.pixelSize: 14
         }

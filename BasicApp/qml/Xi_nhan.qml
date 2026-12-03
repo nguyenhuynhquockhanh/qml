@@ -4,14 +4,13 @@ Item {
     id: root
 
     property bool pointsLeft: true
-    property bool active: true
+    property bool active: false
     property color signalColor: "#49ef70"
     property real renderScale: 2
-    property real pulseOpacity: 1.0
 
     width: 48
     height: 24
-    opacity: active ? pulseOpacity : 0.22
+    visible: active
 
     Canvas {
         id: iconCanvas
@@ -69,22 +68,4 @@ Item {
     onPointsLeftChanged: iconCanvas.requestPaint()
     onSignalColorChanged: iconCanvas.requestPaint()
 
-    SequentialAnimation on pulseOpacity {
-        running: root.active
-        loops: Animation.Infinite
-
-        NumberAnimation {
-            from: 1.0
-            to: 0.24
-            duration: 380
-            easing.type: Easing.InOutQuad
-        }
-
-        NumberAnimation {
-            from: 0.24
-            to: 1.0
-            duration: 380
-            easing.type: Easing.InOutQuad
-        }
-    }
 }

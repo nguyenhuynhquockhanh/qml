@@ -15,7 +15,6 @@ class CanTelemetrySource : public QObject
 
 public:
     CanTelemetrySource(EcuDataModel *model, const QString &interfaceName,
-                       double motorRpmAt240Kmh,
                        QObject *parent = nullptr);
     ~CanTelemetrySource() override;
     void start();
@@ -32,7 +31,13 @@ private:
     QSocketNotifier *m_notifier = nullptr;
     QTimer m_reconnectTimer;
     QTimer m_motionStaleTimer;
-    QTimer m_brakeStaleTimer;
+    QTimer m_adasBrakeStaleTimer;
+    QTimer m_ecmBrakeStaleTimer;
     QTimer m_blindStaleTimer;
+    QTimer m_turnStaleTimer;
+    QTimer m_modeStaleTimer;
+    QTimer m_statusStaleTimer;
+    QTimer m_fuelStaleTimer;
+    QTimer m_coolantStaleTimer;
     QString m_lastError;
 };

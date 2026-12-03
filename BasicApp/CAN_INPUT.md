@@ -1,61 +1,93 @@
-# Cluster CAN input
+# CAN và hiển thị của Cluster
 
-The Raspberry Pi receives classical CAN frames from Linux SocketCAN on `can0`
-at 125 kbit/s. This cluster only monitors the bus, so configure the MCP2515
-in **listen-only** mode before starting the dashboard:
+Bản Cluster này dùng giao thức của ba node ECM, BCM và ADAS. Nó đọc CAN chuẩn
+11 bit ở 125 kbit/s qua SocketCAN, giải mã trong C++ và đẩy giá trị vào QML qua
+`EcuDataModel`. `QSocketNotifier` nhận sự kiện dữ liệu, mỗi lần xử lý tối đa 32
+frame. Qt quản lý vòng lặp hiển thị.
+
+| ID | Node phát | DLC / dữ liệu | Hiển thị | Hết hạn sau |
+| --- | --- | --- | --- | ---: |
+| `0x010` | ADAS | 1. Yêu cầu phanh tự động, `00` hoặc `01`. | Bật đèn phanh nếu nguồn ADAS hoặc nguồn ECM đang báo phanh. | 250 ms |
+| `0x011` | ECM | 1. Trạng thái phanh tổng hợp, `00` hoặc `01`. | Từng nguồn có thời hạn riêng. Một nguồn gửi `00` chỉ xóa trạng thái của nguồn đó. | 250 ms |
+| `0x021` | ECM | 2. `[RPM / 10, km/h mô phỏng]`. | RPM = byte 0 × 10. Tốc độ = byte 1, từ 0 đến 240 km/h. | 350 ms |
+| `0x030` | ADAS | 6. `[mức trái, cm trái, mức trước, cm trước, mức phải, cm phải]`. | Nháy cùng một nhịp cho cả ba mức trong phạm vi 2–100 cm. Xa hơn hoặc `FF FF` tắt bên tương ứng. | 350 ms |
+| `0x050` | BCM | 1. B0 ACC, B1 CC, B2 AEB. | Hiện REQUESTED khi BCM đã yêu cầu CC/ACC nhưng ADAS chưa xác nhận. | 500 ms |
+| `0x051` | ADAS | 8. [version=1, CC, ACC, AEB, flags, set km/h, target km/h, reason]. | Hiện trạng thái thật theo byte 1–3, kèm lý do khi chờ, tạm dừng hoặc lỗi. | 500 ms |
+| `0x060` | BCM | 1. `00` tắt, `01` trái, `04` phải, `07` hazard. | Cả hai mũi tên dùng cùng bộ định thời 400 ms mỗi pha, để hazard nháy đồng thời. | 350 ms |
+| `0x070` | ECM | 2. `[nhiên liệu %, nước làm mát °C]`. Mỗi byte có mã `FF` riêng. | Cung phụ E–F theo 0–100%, C–H theo 0–100 °C, mỗi đơn vị là 1 °C. | 2.500 ms riêng từng kênh |
+
+`0x020` là lệnh tốc độ mục tiêu của ADAS. ECM phát tốc độ đo cho cả ADAS và
+Cluster trên `0x021`. ECM mô hình dùng 270 RPM tương ứng 240 km/h và quy đổi
+tốc độ từ RPM trước khi lượng tử hóa
+RPM theo bước 10 vòng/phút. Khi đo 208 RPM, trên dây là `15 B9` (hex) và số trên
+đồng hồ là 210 RPM, 185 km/h. Cluster lấy trực tiếp byte km/h.
+
+Bốn đại lượng RPM, km/h, mức xăng và nhiệt độ dùng trung vị của ba mẫu gần nhất
+cho từng kênh. Mẫu đầu sau khi kết nối hoặc hết hạn hiển thị ngay. Một số 0 đơn lẻ
+được lọc như các mẫu khác, hai mẫu 0 liên tiếp đưa đồng hồ về 0. Byte ngoài khoảng
+0–100 trong `0x070` bị bỏ qua riêng cho kênh đó. Một khung thiếu nhiên liệu vẫn
+có thể cập nhật nhiệt độ. Nếu một kênh quá 2,5 giây không có mẫu hợp lệ, ẩn vạch
+của kênh đó. Vùng đỏ ở 0–15% nhiên liệu và 88–100 °C nước làm mát.
+
+Điểm mù dùng hai cặp trái/phải, đối chiếu mức với cm theo ADAS. Mức 3 là 2–20 cm
+và mức 2 là 21–50 cm. Mức 1 từ 51 đến 100 cm vẫn cảnh báo. Mỗi bên độc lập.
+Sáu đèn phụ không có tín hiệu điều khiển được ẩn. Hai đèn phanh chỉ sáng khi
+trạng thái OR đang bật. Khi dữ liệu quá hạn, số RPM, tốc độ và tầm chạy hiện
+`—` theo nhóm tương ứng. Giá trị 0 hợp lệ vẫn hiển thị là 0.
+
+## Tầm chạy, giờ và trạng thái ADAS
+
+- **Tầm chạy ước tính** = `làm tròn((nhiên liệu % / 100) × dung tích bình (L) × 100 / mức tiêu thụ (L/100 km))`.
+  Mặc định mô hình dùng 45 L và 7 L/100 km. Ví dụ 62% cho khoảng 399 km.
+  Đổi thông số bằng `ECU_TANK_LITERS` và `ECU_FUEL_L_PER_100_KM`.
+- **Giờ và ngày** lấy đồng hồ hệ điều hành của Pi, theo múi giờ đã cấu hình.
+  Dùng `timedatectl status` để kiểm tra. Ví dụ cài múi giờ Việt Nam bằng
+  `sudo timedatectl set-timezone Asia/Ho_Chi_Minh`.
+- **Trạng thái ADAS** nằm cạnh số D. Chẳng hạn `CC / ACTIVE` cho biết CC đang
+  hoạt động, `ACC / FOLLOW` cho biết đang bám khoảng cách, và `CC / STANDBY · SPEED RANGE`
+  cho biết tốc độ chưa đủ điều kiện. AEB WARNING, BRAKING và RECOVERY được ưu tiên
+  hiển thị. Nếu mất cả yêu cầu BCM và trạng thái ADAS, mục này hiện `ADAS / —`.
+
+## Chạy trên Raspberry Pi
+
+Build lại `BasicApp.pro` bằng Qt 5.15 kit của Pi sau khi cập nhật mã nguồn.
 
 ```sh
 sudo ip link set can0 down
 sudo ip link set can0 type can bitrate 125000 listen-only on
 sudo ip link set can0 up
+ip -details -statistics link show can0
 /home/ras/BasicApp/bin/BasicApp -platform eglfs
 ```
 
-The dashboard uses a nonblocking CAN raw socket with filters for only three
-standard data IDs. It reads frames on Qt's event loop; no serial device, JSON
-bridge, polling thread, or QtSerialBus module is needed. It never sends CAN
-frames or configures the interface. In normal mode, the MCP2515 can still
-send hardware ACK/error bits even when the app only reads and the Linux TX
-packet counter remains zero. Listen-only mode prevents that bus activity.
-It requires another active CAN node to acknowledge transmitted frames.
+Nếu dùng dịch vụ `cau_hinh_can0.service` sẵn có, bật dịch vụ để cấu hình
+`can0` khi khởi động. Bản thân Cluster chỉ nhận frame. Ở chế độ listen-only,
+cần có node CAN đang hoạt động khác để ACK frame từ node gửi.
+`ECU_CAN_INTERFACE` chọn interface khác khi cần test. Bộ nhận thử kết nối
+lại mỗi 2 giây khi chưa bind được hoặc khi socket báo mất kết nối.
 
-Check the active mode and error counters with
-`ip -details -statistics link show can0`. If bus errors continue in listen-only
-mode, check transceiver wiring, common ground, termination, and timing. The
-provided STM32 settings imply a 125 kbit/s bit rate with a 75% sample point;
-the Pi's previously observed default was 87.5%.
-The `ip link` setting is not persistent across reboot; use the same
-listen-only command in the Pi's privileged CAN startup configuration. The
-repository includes `cau_hinh_can0.service` for this purpose. On the Pi,
-install it once as root (adjust the source path if you copied it elsewhere):
+## Frame mẫu để thử trên mô hình
+
+| Frame hex | Kết quả |
+| --- | --- |
+| `010#01`, sau đó `011#00` | Hai đèn phanh sáng trong thời gian nguồn ADAS còn hiệu lực. |
+| `010#00`, `011#01` | Hai đèn phanh sáng theo ECM. Gửi `011#00` để tắt. |
+| `021#15B9` | 210 RPM, 185 km/h. |
+| `030#01640228030A` | Nháy điểm mù ở cả hai bên (100 cm trái, 10 cm phải). |
+| `060#01`, `060#04`, `060#07`, `060#00` | Trái, phải, hazard cùng pha, tắt. |
+| `070#3E50` | 62% nhiên liệu, 80 °C nước làm mát, tầm chạy khoảng 399 km. |
+| `070#FF50` lặp | Nhiệt độ cập nhật. Tầm chạy hiện `—` sau 2,5 s kể từ mẫu xăng hợp lệ cuối. |
+| `050#06` rồi `051#0102000101323200` | Yêu cầu CC rồi CC ACTIVE. |
+| `051#0100010520000006` | ACC STANDBY, lý do FRONT SENSOR. |
+
+Phát lặp các frame khi cần quan sát nhiều chu kỳ nháy và ngừng phát để kiểm tra
+hết hạn. Có thể chạy bộ kiểm thử C++ với Qt 5 trên Linux từ thư mục `BasicApp`:
 
 ```sh
-sudo install -m 644 /home/ras/BasicApp/cau_hinh_can0.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now cau_hinh_can0.service
-ip -details link show can0
+moc ma_nguon/du_lieu_cum_dong_ho.h -o /tmp/moc_cluster_ecu.cpp
+g++ -std=c++11 -fPIC $(pkg-config --cflags Qt5Core) \
+  tests/kiem_thu_giai_ma_can.cpp ma_nguon/giai_ma_can.cpp \
+  ma_nguon/du_lieu_cum_dong_ho.cpp /tmp/moc_cluster_ecu.cpp \
+  -o /tmp/kiem_thu_cluster $(pkg-config --libs Qt5Core)
+/tmp/kiem_thu_cluster
 ```
-
-The expected interface flags include `UP` and `LISTEN-ONLY`. Starting the
-dashboard while `can0` is `DOWN / STOPPED` cannot display CAN data. SocketCAN
-can still bind to a down interface; the dashboard now checks the link flags
-before reporting a successful connection and retries every two seconds.
-
-| CAN ID | Payload | Display |
-| --- | --- | --- |
-| `0x020` | Byte 0: nonzero means brake/AEB active. | Show both brake icons while active. |
-| `0x030` | Byte 0: left, byte 1: right, byte 2: front ultrasonic distance in cm. | Blink left/right blind-spot icons for valid distances from 1 to 49 cm. Zero means no valid echo; front is unused. |
-| `0x080` | Bytes 0–1: signed 16-bit motor RPM, little-endian; STM32 sends DLC 8 every 100 ms. | Show RPM magnitude and map 280 motor RPM to 240 km/h for the simulated speedometer. The current encoder produces negative RPM while moving forward. |
-
-The STM32 firmware provided by the project computes RPM from the encoder
-counter using `ENCODER_CPR` and its 10 ms control period before it sends ID
-`0x080`. The Pi therefore reads RPM directly; it does not calculate raw pulses.
-The speed mapping is **simulation only**, because no wheel size or gear ratio is
-defined. To change the scale without rebuilding, set
-`ECU_MOTOR_RPM_AT_240KMH` to the motor RPM corresponding to 240 km/h.
-`ECU_CAN_INTERFACE` can select an interface other than `can0`.
-
-The source reconnects every two seconds if `can0` is unavailable. Each signal
-group has its own 3-second timeout, so a continuing RPM stream cannot keep an
-old brake or blind-spot warning on screen. The model clears all values after a
-socket disconnect. Other CAN IDs do not affect the cluster.

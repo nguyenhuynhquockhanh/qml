@@ -5,6 +5,7 @@ Item {
     id: root
 
     property real value: 0
+    property bool valueValid: false
     property real minValue: 0
     property real maxValue: 240
     property real majorStep: 20
@@ -19,35 +20,45 @@ Item {
     property bool showSubGauge: false
     property string subGaugeType: "fuel"
     property url subGaugeIconSource: ""
-    property real subValue: 0.5
+    property real subValue: 0
+    property bool subGaugeValid: false
     property string subMinText: "E"
     property string subMaxText: "F"
 
     readonly property real startAngle: -130
     readonly property real sweepAngle: 260
-    readonly property real progress: maxValue > minValue
+    readonly property real progress: valueValid && maxValue > minValue
                                      ? Math.max(0, Math.min(1,
                                          (value - minValue) / (maxValue - minValue)))
                                      : 0
-    // Canvas tinh giu toi thieu 3x va tu tang theo mat do pixel dau ra.
-    readonly property real renderScale: Math.max(3, outputScale)
+    // Mat dong ho tinh giu do phan giai cao, chi ve lai khi doi kich thuoc hoac thang do.
+    readonly property real renderScale: Math.min(3, Math.max(1.5, outputScale))
     readonly property real dialSize: Math.min(width, height)
     readonly property real dialRadius: dialSize / 2
     readonly property real faceRadius: dialRadius - dialSize * 0.035
-    // Luong sang dung chung ban kinh voi dau ngoai cua cac vach chia.
     readonly property real arcRadius: faceRadius - dialSize * 0.075
+    readonly property real outerArcRadius: arcRadius + dialSize * 0.032
     readonly property real dangerProgress: maxValue > minValue
                                            ? Math.max(0, Math.min(1,
                                                (dangerStart - minValue)
                                                / (maxValue - minValue)))
                                            : 1
-    readonly property real normalArcProgress: Math.min(progress, dangerProgress)
-    readonly property real dangerArcProgress: Math.max(0,
-                                                        progress - dangerProgress)
-    readonly property real arcHeadStart: Math.max(0, progress - 0.055)
-    readonly property real dynamicArcOpacity: 0.28 + progress * 0.54
+    readonly property real normalSweep: Math.min(progress, dangerProgress) * sweepAngle
+    readonly property real dangerSweep: Math.max(0, progress - dangerProgress) * sweepAngle
     readonly property real pathStartAngle: startAngle - 90
-    readonly property real arcRenderScale: Math.max(2, outputScale)
+    readonly property real dangerArcStartAngle: pathStartAngle + dangerProgress * sweepAngle
+    readonly property real headAngle: pathStartAngle + progress * sweepAngle
+    readonly property real headRadians: headAngle * Math.PI / 180
+    readonly property color headColor: dangerSweep > 0 ? "#ffdde3" : "#e4faff"
+
+    readonly property real subStartAngle: -150
+    readonly property real subSweep: 60
+    readonly property real subProgress: Math.max(0, Math.min(1, subValue))
+    readonly property real subMarkerAngle:
+        (subStartAngle - 90 - subProgress * subSweep) * Math.PI / 180
+    readonly property color subColor:
+        (subGaugeType === "fuel" ? subProgress <= 0.15 : subProgress >= 0.88)
+        ? dangerColor : accentColor
 
     function requestBackgroundPaint() {
         backgroundCanvas.requestPaint()
@@ -63,18 +74,7 @@ Item {
     onMaxValueChanged: requestBackgroundPaint()
     onMajorStepChanged: requestBackgroundPaint()
     onMinorTicksPerStepChanged: requestBackgroundPaint()
-    onAccentColorChanged: {
-        requestBackgroundPaint()
-    }
-    onDangerColorChanged: {
-        requestBackgroundPaint()
-    }
-    onDangerStartChanged: {
-        requestBackgroundPaint()
-    }
     onShowSubGaugeChanged: requestBackgroundPaint()
-    onSubGaugeTypeChanged: requestBackgroundPaint()
-    onSubValueChanged: requestBackgroundPaint()
     onSubMinTextChanged: requestBackgroundPaint()
     onSubMaxTextChanged: requestBackgroundPaint()
 
@@ -118,6 +118,15 @@ Item {
             ctx.strokeStyle = "#1a3341"
             ctx.stroke()
 
+            // Ray ngoai giu hinh dang thang do khi chua co du lieu.
+            ctx.beginPath()
+            ctx.arc(cx, cy, root.outerArcRadius, startRad, endRad)
+            ctx.lineCap = "round"
+            ctx.lineWidth = root.dialSize * 0.013
+            ctx.strokeStyle = "#243745"
+            ctx.stroke()
+            ctx.lineCap = "butt"
+
             var range = root.maxValue - root.minValue
             var majorCount = Math.max(1, Math.round(range / root.majorStep))
             var totalTicks = majorCount * root.minorTicksPerStep
@@ -157,28 +166,29 @@ Item {
 
             if (root.showSubGauge) {
                 var subRadius = root.arcRadius
-                var subStartAngle = -150
-                var subSweep = 60
-                var subSplitAngle = subStartAngle - subSweep * 0.88
-                var subEndAngle = subStartAngle - subSweep
-                var subStartRad = radians(subStartAngle)
-                var subSplitRad = radians(subSplitAngle)
+                var subStart = root.subStartAngle
+                var subEnd = subStart - root.subSweep
 
-                // Cung dong ho phu: xanh o muc binh thuong, do o vung cao.
-                ctx.save()
-                ctx.shadowBlur = 3
-                ctx.shadowColor = root.accentColor
                 ctx.beginPath()
-                ctx.arc(cx, cy, subRadius, subStartRad, subSplitRad, true)
+                ctx.arc(cx, cy, subRadius, radians(subStart), radians(subEnd), true)
                 ctx.lineWidth = 3.2
-                ctx.strokeStyle = root.accentColor
+                ctx.strokeStyle = "#334955"
                 ctx.stroke()
-                ctx.restore()
+
+                // Reserve is at E. The hot zone is at H.
+                var zoneStart = root.subGaugeType === "fuel" ? 0 : 0.88
+                var zoneEnd = root.subGaugeType === "fuel" ? 0.15 : 1
+                ctx.beginPath()
+                ctx.arc(cx, cy, subRadius, radians(subStart - zoneStart * root.subSweep),
+                        radians(subStart - zoneEnd * root.subSweep), true)
+                ctx.strokeStyle = "#be3049"
+                ctx.lineWidth = 3.2
+                ctx.stroke()
 
                 // Vach chia cua dong ho phu.
                 for (var j = 0; j <= 6; ++j) {
                     var subFraction = j / 6
-                    var subAngle = subStartAngle - subFraction * subSweep
+                    var subAngle = subStart - subFraction * root.subSweep
                     var subRad = radians(subAngle)
                     var subCos = Math.cos(subRad)
                     var subSin = Math.sin(subRad)
@@ -189,14 +199,14 @@ Item {
                     ctx.lineTo(cx + (subRadius - 5) * subCos,
                                cy + (subRadius - 5) * subSin)
                     ctx.lineWidth = 1.0
-                    ctx.strokeStyle = j >= 5 ? root.dangerColor : "#dce8f1"
+                    ctx.strokeStyle = "#9aacb8"
                     ctx.stroke()
                 }
 
                 // E/F hoac C/H o hai dau cung.
                 var labelRadius = subRadius - root.dialSize * 0.073
-                var minRad = radians(subStartAngle)
-                var maxRad = radians(subEndAngle)
+                var minRad = radians(subStart)
+                var maxRad = radians(subEnd)
                 ctx.font = "normal " + Math.round(root.dialSize * 0.04)
                            + "px sans-serif"
                 ctx.fillStyle = "#dce8f1"
@@ -208,50 +218,53 @@ Item {
                 ctx.fillText(root.subMaxText,
                              cx + labelRadius * Math.cos(maxRad),
                              cy + labelRadius * Math.sin(maxRad))
-
-                // Cham chi thi muc hien tai.
-                var clampedSubValue = Math.max(0, Math.min(1, root.subValue))
-                var indicatorAngle = subStartAngle - clampedSubValue * subSweep
-                var indicatorRad = radians(indicatorAngle)
-                var indicatorX = cx + subRadius * Math.cos(indicatorRad)
-                var indicatorY = cy + subRadius * Math.sin(indicatorRad)
-                ctx.beginPath()
-                ctx.arc(indicatorX, indicatorY,
-                        root.dialSize * 0.015, 0, Math.PI * 2)
-                ctx.fillStyle = "#ffffff"
-                ctx.fill()
-                ctx.lineWidth = 2
-                ctx.strokeStyle = "#20384a"
-                ctx.stroke()
-
             }
         }
     }
 
-    // Doan canh bao cua cung phu la Shape trong suot, khong co nen bitmap den.
-    Shape {
-        visible: root.showSubGauge
+    // Phan dong chi ve muc gia tri, giu mat Canvas va cac vach chia tinh.
+    Item {
         x: (root.width - root.dialSize) / 2
         y: (root.height - root.dialSize) / 2
         width: root.dialSize
         height: width
-        antialiasing: true
+        visible: root.showSubGauge && root.subGaugeValid
 
-        ShapePath {
-            fillColor: "transparent"
-            strokeColor: root.dangerColor
-            strokeWidth: 3.2
-            capStyle: ShapePath.RoundCap
+        Shape {
+            anchors.fill: parent
+            visible: root.subProgress > 0
 
-            PathAngleArc {
-                centerX: root.dialRadius
-                centerY: root.dialRadius
-                radiusX: root.arcRadius
-                radiusY: root.arcRadius
-                startAngle: -150 - 60 * 0.88 - 90
-                sweepAngle: -60 * 0.12
-                moveToStart: true
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: root.accentColor
+                strokeWidth: 3.2
+                capStyle: ShapePath.RoundCap
+
+                PathAngleArc {
+                    centerX: root.dialRadius
+                    centerY: root.dialRadius
+                    radiusX: root.arcRadius
+                    radiusY: root.arcRadius
+                    readonly property real fillStart: root.subGaugeType === "fuel" ? 0.15 : 0
+                    readonly property real fillEnd: root.subGaugeType === "fuel"
+                                                    ? root.subProgress : Math.min(0.88, root.subProgress)
+                    startAngle: root.subStartAngle - 90 - fillStart * root.subSweep
+                    sweepAngle: -Math.max(0, fillEnd - fillStart) * root.subSweep
+                    moveToStart: true
+                }
             }
+        }
+
+        Rectangle {
+            width: root.dialSize * 0.025
+            height: width
+            radius: width / 2
+            x: root.dialRadius + root.arcRadius * Math.cos(root.subMarkerAngle) - width / 2
+            y: root.dialRadius + root.arcRadius * Math.sin(root.subMarkerAngle) - height / 2
+            color: "#f7fbff"
+            border.color: root.subColor
+            border.width: 1.5
+            antialiasing: true
         }
     }
 
@@ -268,134 +281,63 @@ Item {
         mipmap: true
     }
 
-    // Cung gia tri duoc tessellate boi scene graph. Khong con Canvas JavaScript
-    // repaint moi frame, nen duong cong net hon va on dinh hon tren Raspberry Pi.
-    Item {
-        id: dynamicArcLayer
+    // Draw directly into the scene graph to avoid two large off-screen layers.
+    Shape {
+        id: outerArc
         x: (root.width - root.dialSize) / 2
         y: (root.height - root.dialSize) / 2
         width: root.dialSize
         height: width
+        visible: root.progress > 0
+
+
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: root.normalSweep > 0 ? root.accentColor
+                                               : "transparent"
+            strokeWidth: root.dialSize * 0.012
+            capStyle: ShapePath.RoundCap
+
+            PathAngleArc {
+                centerX: root.dialRadius
+                centerY: root.dialRadius
+                radiusX: root.outerArcRadius
+                radiusY: root.outerArcRadius
+                startAngle: root.pathStartAngle
+                sweepAngle: root.normalSweep
+                moveToStart: true
+            }
+        }
+
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: root.dangerSweep > 0 ? root.dangerColor
+                                               : "transparent"
+            strokeWidth: root.dialSize * 0.012
+            capStyle: ShapePath.RoundCap
+
+            PathAngleArc {
+                centerX: root.dialRadius
+                centerY: root.dialRadius
+                radiusX: root.outerArcRadius
+                radiusY: root.outerArcRadius
+                startAngle: root.dangerArcStartAngle
+                sweepAngle: root.dangerSweep
+                moveToStart: true
+            }
+        }
+    }
+
+    Rectangle {
+        visible: outerArc.visible
+        width: root.dialSize * 0.025
+        height: root.dialSize * 0.008
+        radius: height / 2
+        x: outerArc.x + root.dialRadius + root.outerArcRadius * Math.cos(root.headRadians) - width / 2
+        y: outerArc.y + root.dialRadius + root.outerArcRadius * Math.sin(root.headRadians) - height / 2
+        rotation: root.headAngle + 90
+        color: root.headColor
         antialiasing: true
-
-        // Shape duoc render vao texture 2x va thu ve kich thuoc that.
-        // Day la supersampling rieng cho vong sang, tach voi backgroundCanvas.
-        layer.enabled: true
-        layer.smooth: true
-        layer.samples: 4
-        layer.textureSize: Qt.size(Math.ceil(width * root.arcRenderScale),
-                                   Math.ceil(height * root.arcRenderScale))
-
-        Shape {
-            anchors.fill: parent
-            opacity: 0.10 + root.progress * 0.20
-
-            ShapePath {
-                fillColor: "transparent"
-                strokeColor: root.normalArcProgress > 0
-                             ? root.accentColor : "transparent"
-                strokeWidth: root.dialSize * 0.032
-                capStyle: ShapePath.RoundCap
-
-                PathAngleArc {
-                    centerX: root.dialRadius
-                    centerY: root.dialRadius
-                    radiusX: root.arcRadius
-                    radiusY: root.arcRadius
-                    startAngle: root.pathStartAngle
-                    sweepAngle: root.normalArcProgress * root.sweepAngle
-                    moveToStart: true
-                }
-            }
-
-            ShapePath {
-                fillColor: "transparent"
-                strokeColor: root.dangerArcProgress > 0
-                             ? root.dangerColor : "transparent"
-                strokeWidth: root.dialSize * 0.032
-                capStyle: ShapePath.RoundCap
-
-                PathAngleArc {
-                    centerX: root.dialRadius
-                    centerY: root.dialRadius
-                    radiusX: root.arcRadius
-                    radiusY: root.arcRadius
-                    startAngle: root.pathStartAngle
-                                + root.dangerProgress * root.sweepAngle
-                    sweepAngle: root.dangerArcProgress * root.sweepAngle
-                    moveToStart: true
-                }
-            }
-        }
-
-        // Loi sang mong nam tren chinh dau cac vach chia.
-        Shape {
-            anchors.fill: parent
-            opacity: root.dynamicArcOpacity
-
-            ShapePath {
-                fillColor: "transparent"
-                strokeColor: root.normalArcProgress > 0
-                             ? root.accentColor : "transparent"
-                strokeWidth: root.dialSize * 0.011
-                capStyle: ShapePath.RoundCap
-
-                PathAngleArc {
-                    centerX: root.dialRadius
-                    centerY: root.dialRadius
-                    radiusX: root.arcRadius
-                    radiusY: root.arcRadius
-                    startAngle: root.pathStartAngle
-                    sweepAngle: root.normalArcProgress * root.sweepAngle
-                    moveToStart: true
-                }
-            }
-
-            ShapePath {
-                fillColor: "transparent"
-                strokeColor: root.dangerArcProgress > 0
-                             ? root.dangerColor : "transparent"
-                strokeWidth: root.dialSize * 0.011
-                capStyle: ShapePath.RoundCap
-
-                PathAngleArc {
-                    centerX: root.dialRadius
-                    centerY: root.dialRadius
-                    radiusX: root.arcRadius
-                    radiusY: root.arcRadius
-                    startAngle: root.pathStartAngle
-                                + root.dangerProgress * root.sweepAngle
-                    sweepAngle: root.dangerArcProgress * root.sweepAngle
-                    moveToStart: true
-                }
-            }
-        }
-
-        // Dau cung sang hon tao cam giac dai anh sang dang chay.
-        Shape {
-            anchors.fill: parent
-            opacity: Math.min(0.92, root.dynamicArcOpacity + 0.1)
-
-            ShapePath {
-                fillColor: "transparent"
-                strokeColor: root.progress > root.dangerProgress
-                             ? "#efc6cb" : "#bddce8"
-                strokeWidth: root.dialSize * 0.0045
-                capStyle: ShapePath.RoundCap
-
-                PathAngleArc {
-                    centerX: root.dialRadius
-                    centerY: root.dialRadius
-                    radiusX: root.arcRadius
-                    radiusY: root.arcRadius
-                    startAngle: root.pathStartAngle
-                                + root.arcHeadStart * root.sweepAngle
-                    sweepAngle: (root.progress - root.arcHeadStart)
-                                * root.sweepAngle
-                    moveToStart: true
-                }
-            }
-        }
     }
 
     Column {
@@ -406,8 +348,8 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: Number(root.value).toFixed(root.displayDecimals)
-            color: "#f7fbff"
+            text: root.valueValid ? Number(root.value).toFixed(root.displayDecimals) : "—"
+            color: root.valueValid ? "#f7fbff" : "#9aabb8"
             font.pixelSize: root.dialSize * 0.15
             font.weight: Font.DemiBold
         }
