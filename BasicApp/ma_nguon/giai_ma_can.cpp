@@ -1,44 +1,96 @@
 #include "giai_ma_can.h"
 #include "du_lieu_cum_dong_ho.h"
 
-CanTelemetryDecoder::CanTelemetryDecoder(EcuDataModel *model,
-                                         double motorRpmAt240Kmh)
-    : m_model(model), m_motorRpmAt240Kmh(motorRpmAt240Kmh)
+#include <cstdint>
+
+namespace {
+constexpr std::uint8_t unavailable = 0xFF;
+
+bool sideWarning(std::uint8_t level, std::uint8_t distanceCm)
+{
+    // A missing or inconsistent pair must never light this side.
+    if (distanceCm < 2 || distanceCm == unavailable)
+        return false;
+    if (level == 3)
+        return distanceCm <= 20;
+    if (level == 2)
+        return distanceCm > 20 && distanceCm <= 50;
+    return level == 1 && distanceCm > 50 && distanceCm <= 100;
+}
+}
+
+CanTelemetryDecoder::CanTelemetryDecoder(EcuDataModel *model)
+    : m_model(model)
 {
 }
 
 CanTelemetryDecoder::FrameKind CanTelemetryDecoder::applyFrame(
         const can_frame &frame)
 {
-    if (frame.can_id & (CAN_EFF_FLAG | CAN_RTR_FLAG | CAN_ERR_FLAG))
+    // Accept standard data frames only (no extended, remote or error frames).
+    if (frame.can_id & ~CAN_SFF_MASK)
         return Ignored;
 
-    switch (frame.can_id & CAN_SFF_MASK) {
-    case 0x020: // AEB/brake: byte 0, 0=off, nonzero=on.
-        if (frame.can_dlc < 1)
+    switch (frame.can_id) {
+    case 0x010:
+    case 0x011:
+        if (frame.can_dlc != 1 || frame.data[0] > 1)
             return Ignored;
-        m_model->setBraking(frame.data[0] != 0);
-        return Braking;
+        if (frame.can_id == 0x010) {
+            m_model->setAdasBrake(frame.data[0] == 1);
+            return AdasBrake;
+        }
+        m_model->setEcmBrake(frame.data[0] == 1);
+        return EcmBrake;
 
-    case 0x030: // Sieu am: byte 0 trai, byte 1 phai, byte 2 phia truoc.
-        if (frame.can_dlc < 3)
+    case 0x021:
+        if (frame.can_dlc != 2 || frame.data[1] > 240)
             return Ignored;
-        m_model->setBlindDistances(frame.data[0], frame.data[1]);
+        m_model->setMotion(frame.data[1], int(frame.data[0]) * 10);
+        return Motion;
+
+    case 0x030:
+        if (frame.can_dlc != 6)
+            return Ignored;
+        // Each side is independent; the front distance is not a blind spot.
+        m_model->setBlindWarnings(sideWarning(frame.data[0], frame.data[1]),
+                                  sideWarning(frame.data[4], frame.data[5]));
         return BlindSpots;
 
-    case 0x080: { // STM32: int16 little-endian actualRpm o byte 0..1.
-        if (frame.can_dlc < 2)
+    case 0x050:
+        if (frame.can_dlc != 1 || frame.data[0] > 7 || (frame.data[0] & 3) == 3)
             return Ignored;
-        const quint16 raw = quint16(frame.data[0])
-                | (quint16(frame.data[1]) << 8);
-        const qint16 signedMotorRpm = qint16(raw);
-        // Chieu lap encoder cua xe hien tai cho RPM am khi xe chay toi.
-        // Cluster chi hien do lon toc do; van giu payload signed de tuong thich.
-        const double motorRpm = qAbs(qint32(signedMotorRpm));
-        // Ban mo phong: 280 RPM motor tuong ung 240 km/h tren dong ho.
-        const double speedKmh = motorRpm * 240.0 / m_motorRpmAt240Kmh;
-        m_model->setMotion(speedKmh, motorRpm);
-        return Motion;
+        m_model->setRequestedModes(frame.data[0]);
+        return RequestedMode;
+
+    case 0x051:
+        if (frame.can_dlc != 8 || frame.data[0] != 1 || frame.data[1] > 5
+                || frame.data[2] > 9 || frame.data[3] > 5)
+            return Ignored;
+        m_model->setAdasStatus(frame.data[1], frame.data[2], frame.data[3], frame.data[7]);
+        return AdasStatus;
+
+    case 0x060: {
+        if (frame.can_dlc != 1)
+            return Ignored;
+        const std::uint8_t bits = frame.data[0];
+        if (bits != 0x00 && bits != 0x01 && bits != 0x04 && bits != 0x07)
+            return Ignored;
+        m_model->setTurnSignals((bits & 0x01) != 0, (bits & 0x04) != 0);
+        return TurnSignals;
+    }
+
+    case 0x070: {
+        if (frame.can_dlc != 2)
+            return Ignored;
+        const bool fuel = frame.data[0] <= 100;
+        const bool coolant = frame.data[1] <= 100;
+        m_model->setFuelCoolant(frame.data[0], fuel, frame.data[1], coolant);
+        if (fuel && coolant)
+            return FuelCoolant;
+        if (fuel)
+            return Fuel;
+        return coolant ? Coolant : Ignored;
     }
 
     default:

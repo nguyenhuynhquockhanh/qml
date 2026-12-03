@@ -4,17 +4,35 @@ Item {
     id: root
     width: 1024
     height: 600
+    property bool turnLeft: false
+    property bool turnRight: false
     property bool blindLeftActive: false
     property bool blindRightActive: false
     property real detailRenderScale: 2
     property string imagePrefix: ""
+    readonly property int turnMask: (turnLeft ? 1 : 0) | (turnRight ? 2 : 0)
+    property bool blinkOn: true
+
+    onTurnMaskChanged: {
+        blinkOn = true
+        if (turnMask !== 0)
+            turnBlink.restart()
+    }
+
+    Timer {
+        id: turnBlink
+        interval: 400
+        running: root.turnMask !== 0
+        repeat: true
+        onTriggered: root.blinkOn = !root.blinkOn
+    }
 
     Xi_nhan {
         z: 16
         x: 297
         y: 124
         pointsLeft: true
-        active: true
+        active: root.turnLeft && root.blinkOn
         renderScale: root.detailRenderScale
     }
 
@@ -23,7 +41,7 @@ Item {
         x: 679
         y: 124
         pointsLeft: false
-        active: true
+        active: root.turnRight && root.blinkOn
         renderScale: root.detailRenderScale
     }
 

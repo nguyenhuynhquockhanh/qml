@@ -8,12 +8,12 @@ class EcuDataModel;
 class CanTelemetryDecoder
 {
 public:
-    enum FrameKind { Ignored, Braking, BlindSpots, Motion };
+    enum FrameKind { Ignored, AdasBrake, EcmBrake, BlindSpots, Motion,
+                     TurnSignals, RequestedMode, AdasStatus, Fuel, Coolant, FuelCoolant };
 
-    CanTelemetryDecoder(EcuDataModel *model, double motorRpmAt240Kmh);
+    explicit CanTelemetryDecoder(EcuDataModel *model);
     FrameKind applyFrame(const can_frame &frame);
 
 private:
     EcuDataModel *m_model;
-    double m_motorRpmAt240Kmh;
 };

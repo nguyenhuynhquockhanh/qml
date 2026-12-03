@@ -6,6 +6,14 @@ Item {
     height: 600
     property real speedVal: 0
     property real rpmVal: 0
+    property bool speedValid: false
+    property bool rpmValid: false
+    property int fuelPercent: 0
+    property bool fuelValid: false
+    property int coolantC: 0
+    property bool coolantValid: false
+
+    readonly property int coolantMaxC: 100
     property real rasterScale: 1
     property string imagePrefix: ""
 
@@ -22,6 +30,7 @@ Item {
         majorStep: 20
         minorTicksPerStep: 4
         value: root.speedVal
+        valueValid: root.speedValid
         titleText: ""
         unitText: "km/h"
         accentColor: "#35bde9"
@@ -32,7 +41,8 @@ Item {
         showSubGauge: true
         subGaugeType: "fuel"
         subGaugeIconSource: root.imagePrefix + "fuel-pump.png"
-        subValue: 0.62
+        subValue: root.fuelPercent / 100
+        subGaugeValid: root.fuelValid
         subMinText: "E"
         subMaxText: "F"
     }
@@ -50,6 +60,7 @@ Item {
         majorStep: 50
         minorTicksPerStep: 4
         value: root.rpmVal
+        valueValid: root.rpmValid
         titleText: ""
         unitText: "rpm"
         accentColor: "#35bde9"
@@ -60,7 +71,8 @@ Item {
         showSubGauge: true
         subGaugeType: "temperature"
         subGaugeIconSource: root.imagePrefix + "coolant-temperature.png"
-        subValue: 0.48
+        subValue: root.coolantC / root.coolantMaxC
+        subGaugeValid: root.coolantValid
         subMinText: "C"
         subMaxText: "H"
     }
