@@ -17,7 +17,7 @@ Item {
     readonly property var aebLabels: ["OFF", "READY", "WARNING", "BRAKING", "RECOVERY", "FAULT"]
     readonly property var reasonLabels: ["", "RESELECT", "MODE", "MODE TIMEOUT", "SPEED TIMEOUT",
                                          "PEDAL TIMEOUT", "FRONT SENSOR", "DRIVER BRAKE", "AEB",
-                                         "OVERRIDE LIMIT", "SPEED RANGE", "CAN", "TASK"]
+                                         "OVERRIDE LIMIT", "SPEED RANGE", "CAN", "TASK", "ECM FORMAT"]
     readonly property bool aebPriority: aebState >= 2 && aebState <= 4
     readonly property string requestedCruise: requestedModes < 0 ? ""
         : (requestedModes & 2) ? "CC" : (requestedModes & 1) ? "ACC" : ""

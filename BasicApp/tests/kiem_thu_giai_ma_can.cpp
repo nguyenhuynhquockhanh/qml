@@ -32,6 +32,12 @@ int main(int argc, char *argv[])
 
     // Real ECM Cluster payload: encoded RPM and simulated km/h are independent.
     CHECK(!model.motionValid());
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 40, 0})) == Kind::Motion);
+    CHECK(model.motionValid() && model.rpm() == 210 && model.speed() == 185);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 0xFF, 1})) == Kind::Motion);
+    CHECK(model.motionValid() && model.rpm() == 210 && model.speed() == 185);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 40, 0, 0})) == Kind::Ignored);
+    model.clearMotion();
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9})) == Kind::Motion);
     CHECK(model.motionValid() && model.rpm() == 210 && model.speed() == 185);
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x1B, 0xF0})) == Kind::Motion);
@@ -149,6 +155,9 @@ int main(int argc, char *argv[])
     CHECK(decoder.applyFrame(makeFrame(0x051, {1, 0, 10, 0, 0, 0, 0, 0})) == Kind::Ignored);
     CHECK(decoder.applyFrame(makeFrame(0x051, {1, 0, 0})) == Kind::Ignored);
     CHECK(model.accState() == 9);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {2, 0, 9, 5, 0, 0, 0, 13})) == Kind::AdasStatus);
+    CHECK(model.accState() == 9 && model.adasReason() == 13);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {3, 0, 0, 0, 0, 0, 0, 0})) == Kind::Ignored);
 
     CHECK(decoder.applyFrame(makeFrame(0x040, {0})) == Kind::Ignored);
     CHECK(decoder.applyFrame(makeFrame(0x050, {6})) == Kind::RequestedMode);
