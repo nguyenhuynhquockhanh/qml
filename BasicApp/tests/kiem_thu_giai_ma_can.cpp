@@ -3,100 +3,142 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <algorithm>
+#include <cstdint>
+#include <initializer_list>
 
-static bool check(bool condition, const char *message)
+static can_frame makeFrame(canid_t id, std::initializer_list<std::uint8_t> bytes)
 {
-    if (!condition)
-        qCritical() << message;
-    return condition;
+    can_frame frame = {};
+    frame.can_id = id;
+    frame.can_dlc = static_cast<std::uint8_t>(bytes.size());
+    std::copy(bytes.begin(), bytes.end(), frame.data);
+    return frame;
 }
+
+#define CHECK(condition) do {                                              \
+    if (!(condition)) {                                                   \
+        qCritical() << "Line" << __LINE__ << "failed:" << #condition;       \
+        return 1;                                                         \
+    }                                                                     \
+} while (false)
 
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     EcuDataModel model;
-    CanTelemetryDecoder decoder(&model, 280.0);
-    can_frame frame = {};
+    CanTelemetryDecoder decoder(&model);
+    using Kind = CanTelemetryDecoder;
 
-    frame.can_id = 0x020;
-    frame.can_dlc = 1;
-    frame.data[0] = 1;
-    if (!check(decoder.applyFrame(frame) == CanTelemetryDecoder::Braking
-               && model.braking(), "brake-on frame failed"))
-        return 1;
-    frame.data[0] = 0;
-    decoder.applyFrame(frame);
-    if (!check(!model.braking(), "brake-off frame failed"))
-        return 1;
+    // Real ECM Cluster payload: encoded RPM and simulated km/h are independent.
+    CHECK(!model.motionValid());
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9})) == Kind::Motion);
+    CHECK(model.motionValid() && model.rpm() == 210 && model.speed() == 185);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x1B, 0xF0})) == Kind::Motion);
+    CHECK(model.rpm() == 270 && model.speed() == 240);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xF1})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0x00, 0x00})) == Kind::Ignored);
+    for (const canid_t flag : {CAN_EFF_FLAG, CAN_RTR_FLAG, CAN_ERR_FLAG})
+        CHECK(decoder.applyFrame(makeFrame(0x021 | flag, {0, 0})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x080, {0xD0, 0x00})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x023, {0x15, 0xB9})) == Kind::Ignored);
+    CHECK(model.motionValid() && model.rpm() == 270 && model.speed() == 240);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0, 0})) == Kind::Motion);
+    CHECK(model.motionValid() && model.speed() == 0 && model.rpm() == 0);
+    model.clearMotion();
+    CHECK(!model.motionValid());
 
-    frame = {};
-    frame.can_id = 0x030;
-    frame.can_dlc = 3;
-    frame.data[0] = 49;
-    frame.data[1] = 50;
-    frame.data[2] = 1; // Front sonar must not affect blind spots.
-    if (!check(decoder.applyFrame(frame) == CanTelemetryDecoder::BlindSpots
-               && model.blindLeft() && !model.blindRight(),
-               "left/right sonar threshold failed"))
-        return 1;
-    frame.data[0] = 255;
-    frame.data[1] = 0;
-    decoder.applyFrame(frame);
-    if (!check(!model.blindLeft() && !model.blindRight(),
-               "sonar sentinel or zero distance failed"))
-        return 1;
-    frame.data[0] = 1;
-    frame.data[1] = 49;
-    decoder.applyFrame(frame);
-    if (!check(model.blindLeft() && model.blindRight(),
-               "valid near-object distances failed"))
-        return 1;
+    // Release or expiry of one brake source must not clear the other source.
+    CHECK(decoder.applyFrame(makeFrame(0x020, {0x07, 0x3C})) == Kind::Ignored);
+    CHECK(!model.braking());
+    CHECK(decoder.applyFrame(makeFrame(0x010, {1})) == Kind::AdasBrake);
+    CHECK(model.braking());
+    CHECK(decoder.applyFrame(makeFrame(0x011, {0})) == Kind::EcmBrake);
+    CHECK(model.braking());
+    CHECK(decoder.applyFrame(makeFrame(0x011, {1})) == Kind::EcmBrake);
+    CHECK(decoder.applyFrame(makeFrame(0x010, {0})) == Kind::AdasBrake);
+    CHECK(model.braking());
+    CHECK(decoder.applyFrame(makeFrame(0x011, {2})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x011, {0, 0})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x010, {})) == Kind::Ignored);
+    model.clearAdasBrake();
+    CHECK(model.braking());
+    CHECK(decoder.applyFrame(makeFrame(0x010, {1})) == Kind::AdasBrake);
+    model.clearEcmBrake();
+    CHECK(model.braking());
+    model.clearAdasBrake();
+    CHECK(!model.braking());
 
-    frame = {};
-    frame.can_id = 0x080;
-    frame.can_dlc = 8;
-    frame.data[0] = 0x8c; // 140 RPM little-endian -> 120 km/h.
-    frame.data[1] = 0x00;
-    if (!check(decoder.applyFrame(frame) == CanTelemetryDecoder::Motion
-               && model.rpm() == 140 && model.speed() == 120,
-               "motor RPM to simulated km/h failed"))
-        return 1;
-    frame.data[0] = 0x18; // 280 RPM -> 240 km/h.
-    frame.data[1] = 0x01;
-    decoder.applyFrame(frame);
-    if (!check(model.rpm() == 280 && model.speed() == 240,
-               "full-scale encoder mapping failed"))
-        return 1;
+    // 0x030 layout is three level/distance pairs: left, front, right.
+    CHECK(decoder.applyFrame(makeFrame(0x030, {1, 100, 2, 40, 3, 10}))
+          == Kind::BlindSpots);
+    CHECK(!model.blindLeft() && model.blindRight());
+    CHECK(decoder.applyFrame(makeFrame(0x030, {2, 50, 3, 10, 1, 51}))
+          == Kind::BlindSpots);
+    CHECK(model.blindLeft() && !model.blindRight());
+    CHECK(decoder.applyFrame(makeFrame(0x030, {0xFF, 0xFF, 3, 10, 3, 20}))
+          == Kind::BlindSpots);
+    CHECK(!model.blindLeft() && model.blindRight());
+    CHECK(decoder.applyFrame(makeFrame(0x030, {2, 21, 3, 10, 0xFF, 0xFF}))
+          == Kind::BlindSpots);
+    CHECK(model.blindLeft() && !model.blindRight());
+    CHECK(decoder.applyFrame(makeFrame(0x030, {2, 51, 0, 0, 2, 50}))
+          == Kind::BlindSpots);
+    CHECK(!model.blindLeft() && model.blindRight());
+    CHECK(decoder.applyFrame(makeFrame(0x030, {3, 0xFF, 1, 100, 0xFF, 10}))
+          == Kind::BlindSpots);
+    CHECK(!model.blindLeft() && !model.blindRight());
+    CHECK(decoder.applyFrame(makeFrame(0x030, {3, 0, 1, 100, 3, 2}))
+          == Kind::BlindSpots);
+    CHECK(!model.blindLeft() && model.blindRight());
+    CHECK(decoder.applyFrame(makeFrame(0x030, {3, 2, 1, 100, 3, 1}))
+          == Kind::BlindSpots);
+    CHECK(model.blindLeft() && !model.blindRight());
+    CHECK(decoder.applyFrame(makeFrame(0x030, {2, 30, 1, 80, 3, 12, 0}))
+          == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x030, {3, 5, 7})) == Kind::Ignored);
+    CHECK(model.blindLeft() && !model.blindRight());
 
-    frame.data[0] = 0x9c; // -100 RPM: reversed encoder direction.
-    frame.data[1] = 0xff;
-    decoder.applyFrame(frame);
-    if (!check(model.rpm() == 100 && model.speed() == 86,
-               "negative encoder direction failed"))
-        return 1;
+    CHECK(decoder.applyFrame(makeFrame(0x060, {0x01})) == Kind::TurnSignals);
+    CHECK(model.turnLeft() && !model.turnRight());
+    CHECK(decoder.applyFrame(makeFrame(0x060, {0x04})) == Kind::TurnSignals);
+    CHECK(!model.turnLeft() && model.turnRight());
+    CHECK(decoder.applyFrame(makeFrame(0x060, {0x07})) == Kind::TurnSignals);
+    CHECK(model.turnLeft() && model.turnRight());
+    CHECK(decoder.applyFrame(makeFrame(0x060, {0x02})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x060, {0, 0})) == Kind::Ignored);
+    CHECK(model.turnLeft() && model.turnRight());
+    CHECK(decoder.applyFrame(makeFrame(0x060, {0x00})) == Kind::TurnSignals);
+    CHECK(!model.turnLeft() && !model.turnRight());
 
-    frame.data[0] = 0x18;
-    frame.data[1] = 0x01;
-    decoder.applyFrame(frame);
+    CHECK(decoder.applyFrame(makeFrame(0x070, {72, 95})) == Kind::FuelCoolant);
+    CHECK(model.fuelValid() && model.fuelPercent() == 72);
+    CHECK(model.coolantValid() && model.coolantC() == 95);
+    CHECK(decoder.applyFrame(makeFrame(0x070, {0xFF, 94})) == Kind::FuelCoolant);
+    CHECK(!model.fuelValid() && model.coolantValid() && model.coolantC() == 94);
+    CHECK(decoder.applyFrame(makeFrame(0x070, {0, 0xFF})) == Kind::FuelCoolant);
+    CHECK(model.fuelValid() && model.fuelPercent() == 0 && !model.coolantValid());
+    CHECK(decoder.applyFrame(makeFrame(0x070, {101, 28})) == Kind::FuelCoolant);
+    CHECK(!model.fuelValid() && model.coolantValid() && model.coolantC() == 28);
+    CHECK(decoder.applyFrame(makeFrame(0x070, {0xFF, 0xFF, 0})) == Kind::Ignored);
+    CHECK(model.coolantValid() && model.coolantC() == 28);
 
-    frame.can_id = 0x080 | CAN_RTR_FLAG;
-    frame.data[0] = 0;
-    frame.data[1] = 0;
-    if (!check(decoder.applyFrame(frame) == CanTelemetryDecoder::Ignored
-               && model.rpm() == 280, "remote request changed RPM"))
-        return 1;
-    frame.can_id = 0x080;
-    frame.can_dlc = 1;
-    if (!check(decoder.applyFrame(frame) == CanTelemetryDecoder::Ignored
-               && model.rpm() == 280, "short encoder frame changed RPM"))
-        return 1;
-
+    CHECK(decoder.applyFrame(makeFrame(0x040, {0})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x050, {1})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {0, 0, 0, 0, 0, 0, 0, 0})) == Kind::Ignored);
+    decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9}));
+    decoder.applyFrame(makeFrame(0x010, {1}));
+    decoder.applyFrame(makeFrame(0x011, {1}));
+    decoder.applyFrame(makeFrame(0x030, {2, 50, 1, 90, 3, 15}));
+    decoder.applyFrame(makeFrame(0x060, {0x07}));
+    decoder.applyFrame(makeFrame(0x070, {72, 95}));
     model.clear();
-    if (!check(model.speed() == 0 && model.rpm() == 0 && !model.braking()
-               && !model.blindLeft() && !model.blindRight(),
-               "stale-state reset failed"))
-        return 1;
+    CHECK(!model.motionValid() && model.speed() == 0 && model.rpm() == 0);
+    CHECK(!model.braking() && !model.blindLeft() && !model.blindRight());
+    CHECK(!model.turnLeft() && !model.turnRight());
+    CHECK(!model.fuelValid() && !model.coolantValid());
 
-    qInfo() << "CAN decoder tests passed";
+    qInfo() << "Cluster CAN protocol tests passed";
     return 0;
 }
