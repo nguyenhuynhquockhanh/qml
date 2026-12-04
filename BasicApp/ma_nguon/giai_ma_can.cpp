@@ -11,11 +11,11 @@ bool sideWarning(std::uint8_t level, std::uint8_t distanceCm)
     // A missing or inconsistent pair must never light this side.
     if (distanceCm < 2 || distanceCm == unavailable)
         return false;
-    if (level == 3)
-        return distanceCm <= 20;
+    if (level == 1)
+        return distanceCm <= 10;
     if (level == 2)
-        return distanceCm > 20 && distanceCm <= 50;
-    return level == 1 && distanceCm > 50 && distanceCm <= 100;
+        return distanceCm > 10 && distanceCm <= 20;
+    return level == 3 && distanceCm > 20 && distanceCm <= 50;
 }
 }
 
@@ -46,7 +46,7 @@ CanTelemetryDecoder::FrameKind CanTelemetryDecoder::applyFrame(
     case 0x021:
         // The shared ECM frame appends pedal and physical brake to measured
         // motion. Legacy DLC 2 still supplies the same two display values.
-        if ((frame.can_dlc != 2 && frame.can_dlc != 4) || frame.data[1] > 240)
+        if ((frame.can_dlc != 2 && frame.can_dlc != 4 && frame.can_dlc != 8) || frame.data[1] > 240)
             return Ignored;
         m_model->setMotion(frame.data[1], int(frame.data[0]) * 10);
         return Motion;
@@ -66,7 +66,7 @@ CanTelemetryDecoder::FrameKind CanTelemetryDecoder::applyFrame(
         return RequestedMode;
 
     case 0x051:
-        if (frame.can_dlc != 8 || (frame.data[0] != 1 && frame.data[0] != 2) || frame.data[1] > 5
+        if (frame.can_dlc != 8 || (frame.data[0] != 1 && frame.data[0] != 2 && frame.data[0] != 3) || frame.data[1] > 5
                 || frame.data[2] > 9 || frame.data[3] > 5)
             return Ignored;
         m_model->setAdasStatus(frame.data[1], frame.data[2], frame.data[3], frame.data[7]);

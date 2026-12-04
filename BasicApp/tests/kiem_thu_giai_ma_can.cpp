@@ -34,6 +34,7 @@ int main(int argc, char *argv[])
     CHECK(!model.motionValid());
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 40, 0})) == Kind::Motion);
     CHECK(model.motionValid() && model.rpm() == 210 && model.speed() == 185);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 40, 0, 0x80, 0x06, 60, 65})) == Kind::Motion);
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 0xFF, 1})) == Kind::Motion);
     CHECK(model.motionValid() && model.rpm() == 210 && model.speed() == 185);
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 40, 0, 0})) == Kind::Ignored);
@@ -80,37 +81,21 @@ int main(int argc, char *argv[])
     model.clearAdasBrake();
     CHECK(!model.braking());
 
-    // 0x030 layout is three level/distance pairs: left, front, right.
-    CHECK(decoder.applyFrame(makeFrame(0x030, {1, 100, 2, 40, 3, 10}))
-          == Kind::BlindSpots);
+    // 030 uses 10/20/50 cm. Clear, contradictory, and missing sides stay dark.
+    CHECK(decoder.applyFrame(makeFrame(0x030, {3,50,2,20,1,10})) == Kind::BlindSpots);
     CHECK(model.blindLeft() && model.blindRight());
-    CHECK(decoder.applyFrame(makeFrame(0x030, {2, 50, 3, 10, 1, 51}))
-          == Kind::BlindSpots);
+    CHECK(decoder.applyFrame(makeFrame(0x030, {0,51,0,100,0,254})) == Kind::BlindSpots);
+    CHECK(!model.blindLeft() && !model.blindRight());
+    CHECK(decoder.applyFrame(makeFrame(0x030, {2,20,1,10,3,21})) == Kind::BlindSpots);
     CHECK(model.blindLeft() && model.blindRight());
-    CHECK(decoder.applyFrame(makeFrame(0x030, {1, 101, 1, 70, 1, 254})) == Kind::BlindSpots);
+    CHECK(decoder.applyFrame(makeFrame(0x030, {3,20,0,100,2,21})) == Kind::BlindSpots);
     CHECK(!model.blindLeft() && !model.blindRight());
-    CHECK(decoder.applyFrame(makeFrame(0x030, {0xFF, 0xFF, 3, 10, 3, 20}))
-          == Kind::BlindSpots);
+    CHECK(decoder.applyFrame(makeFrame(0x030, {1,11,0,100,1,2})) == Kind::BlindSpots);
     CHECK(!model.blindLeft() && model.blindRight());
-    CHECK(decoder.applyFrame(makeFrame(0x030, {2, 21, 3, 10, 0xFF, 0xFF}))
-          == Kind::BlindSpots);
-    CHECK(model.blindLeft() && !model.blindRight());
-    CHECK(decoder.applyFrame(makeFrame(0x030, {2, 51, 0, 0, 2, 50}))
-          == Kind::BlindSpots);
-    CHECK(!model.blindLeft() && model.blindRight());
-    CHECK(decoder.applyFrame(makeFrame(0x030, {3, 0xFF, 1, 100, 0xFF, 10}))
-          == Kind::BlindSpots);
+    CHECK(decoder.applyFrame(makeFrame(0x030, {255,255,3,30,1,1})) == Kind::BlindSpots);
     CHECK(!model.blindLeft() && !model.blindRight());
-    CHECK(decoder.applyFrame(makeFrame(0x030, {3, 0, 1, 100, 3, 2}))
-          == Kind::BlindSpots);
-    CHECK(!model.blindLeft() && model.blindRight());
-    CHECK(decoder.applyFrame(makeFrame(0x030, {3, 2, 1, 100, 3, 1}))
-          == Kind::BlindSpots);
-    CHECK(model.blindLeft() && !model.blindRight());
-    CHECK(decoder.applyFrame(makeFrame(0x030, {2, 30, 1, 80, 3, 12, 0}))
-          == Kind::Ignored);
-    CHECK(decoder.applyFrame(makeFrame(0x030, {3, 5, 7})) == Kind::Ignored);
-    CHECK(model.blindLeft() && !model.blindRight());
+    CHECK(decoder.applyFrame(makeFrame(0x030, {3,50,2,20,1,10,0})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x030, {3,5,7})) == Kind::Ignored);
 
     CHECK(decoder.applyFrame(makeFrame(0x060, {0x01})) == Kind::TurnSignals);
     CHECK(model.turnLeft() && !model.turnRight());
@@ -157,7 +142,11 @@ int main(int argc, char *argv[])
     CHECK(model.accState() == 9);
     CHECK(decoder.applyFrame(makeFrame(0x051, {2, 0, 9, 5, 0, 0, 0, 13})) == Kind::AdasStatus);
     CHECK(model.accState() == 9 && model.adasReason() == 13);
-    CHECK(decoder.applyFrame(makeFrame(0x051, {3, 0, 0, 0, 0, 0, 0, 0})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {3, 0, 6, 1, 1, 50, 0, 0})) == Kind::AdasStatus);
+    CHECK(model.accState() == 6);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {3, 0, 7, 1, 1, 50, 0, 0})) == Kind::AdasStatus);
+    CHECK(model.accState() == 7);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {4, 0, 0, 0, 0, 0, 0, 0})) == Kind::Ignored);
 
     CHECK(decoder.applyFrame(makeFrame(0x040, {0})) == Kind::Ignored);
     CHECK(decoder.applyFrame(makeFrame(0x050, {6})) == Kind::RequestedMode);

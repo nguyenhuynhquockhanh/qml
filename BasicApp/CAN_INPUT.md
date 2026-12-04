@@ -9,10 +9,10 @@ frame. Qt quản lý vòng lặp hiển thị.
 | --- | --- | --- | --- | ---: |
 | `0x010` | ADAS | 1. Yêu cầu phanh tự động, `00` hoặc `01`. | Bật đèn phanh nếu nguồn ADAS hoặc nguồn ECM đang báo phanh. | 250 ms |
 | `0x011` | ECM | 1. Trạng thái phanh tổng hợp, `00` hoặc `01`. | Từng nguồn có thời hạn riêng. Một nguồn gửi `00` chỉ xóa trạng thái của nguồn đó. | 250 ms |
-| `0x021` | ECM | 4. `[RPM / 10, km/h mô phỏng, ga %, phanh chân]`. | RPM = byte 0 × 10. Tốc độ = byte 1, từ 0 đến 240 km/h. ECM phát mỗi 50 ms. | 350 ms |
-| `0x030` | ADAS | 6. `[mức trái, cm trái, mức trước, cm trước, mức phải, cm phải]`. | Nháy cùng một nhịp cho cả ba mức trong phạm vi 2–100 cm. Xa hơn hoặc `FF FF` tắt bên tương ứng. | 350 ms |
+| `0x021` | ECM | 8. `[RPM/10, km/h, ga %, phanh chân, ADC thấp, ADC cao, duty %, duty ga %]`. | RPM = byte 0 × 10. Tốc độ = byte 1, từ 0 đến 240 km/h. ECM phát mỗi 50 ms. | 350 ms |
+| `0x030` | ADAS | 6. `[mức trái, cm trái, mức trước, cm trước, mức phải, cm phải]`. | Nháy cùng một nhịp cho cả ba mức trong phạm vi 2–50 cm. Xa hơn hoặc `FF FF` tắt bên tương ứng. | 350 ms |
 | `0x050` | BCM | 1. B0 ACC, B1 CC, B2 AEB. | Hiện REQUESTED khi BCM đã yêu cầu CC/ACC nhưng ADAS chưa xác nhận. | 500 ms |
-| `0x051` | ADAS | 8. [version=2, CC, ACC, AEB, flags, set km/h, target km/h, reason]. | Hiện trạng thái thật theo byte 1–3, kèm lý do khi chờ, tạm dừng hoặc lỗi. ECM nhận lệnh điều khiển trực tiếp từ 020. | 500 ms |
+| `0x051` | ADAS | 8. [version=3, CC, ACC, AEB, flags, set km/h, target km/h, reason]. | Hiện trạng thái thật theo byte 1–3, kèm lý do khi chờ, tạm dừng hoặc lỗi. ECM nhận lệnh điều khiển trực tiếp từ 020. | 500 ms |
 | `0x060` | BCM | 1. `00` tắt, `01` trái, `04` phải, `07` hazard. | Cả hai mũi tên dùng cùng bộ định thời 400 ms mỗi pha, để hazard nháy đồng thời. | 350 ms |
 | `0x070` | ECM | 2. `[nhiên liệu %, nước làm mát °C]`. Mỗi byte có mã `FF` riêng. | Cung phụ E–F theo 0–100%, C–H theo 0–100 °C, mỗi đơn vị là 1 °C. | 2.500 ms riêng từng kênh |
 
@@ -21,10 +21,10 @@ Byte cuối `00` chọn ga ADC, `01` cho ACC, `02` cho CC, `80` cấm lực kéo
 `81` giữ dừng hoặc lỗi ACC, `82` lỗi CC. ECM phát phản hồi đo cùng ga và
 phanh chân cho ADAS, BCM và Cluster trên `0x021`. Hai ID `0x022/0x023` được
 gộp vào `0x021`. Cluster chỉ đọc hai byte đầu và vẫn nhận frame DLC 2 của
-phiên bản cũ để hiển thị. ADAS mới cần DLC 4 và báo `ECM FORMAT` khi nhận
+phiên bản cũ để hiển thị. Cluster cũng nhận DLC 4. ADAS mới cần DLC 8 và báo `ECM FORMAT` khi nhận
 định dạng cũ. `FF FF` trong hai byte đầu nghĩa là encoder chưa có mẫu mới,
 các byte ga/phanh vẫn có ý nghĩa riêng. Byte ga `FF` báo ADC không hợp lệ.
-Cluster nhận trạng thái chẩn đoán 051 phiên bản 1 và 2. ECM mô hình dùng
+Byte 4–5 của 021 là ADC ga 12 bit little-endian, byte 6 là duty đang áp dụng, byte 7 là duty yêu cầu từ ga. Cặp ADC FF FF và duty FF báo dữ liệu chưa hợp lệ. Ngưỡng thoát HOLD tăng hơn 50 count ADC dùng số đo này. Cluster nhận trạng thái chẩn đoán 051 phiên bản 1, 2 và 3. ECM mô hình dùng
 270 RPM tương ứng 240 km/h và quy đổi
 tốc độ từ RPM trước khi lượng tử hóa
 RPM theo bước 10 vòng/phút. Khi đo 208 RPM, trên dây là `15 B9` (hex) và số trên
@@ -37,8 +37,7 @@ cho từng kênh. Mẫu đầu sau khi kết nối hoặc hết hạn hiển th�
 có thể cập nhật nhiệt độ. Nếu một kênh quá 2,5 giây không có mẫu hợp lệ, ẩn vạch
 của kênh đó. Vùng đỏ ở 0–15% nhiên liệu và 88–100 °C nước làm mát.
 
-Điểm mù dùng hai cặp trái/phải, đối chiếu mức với cm theo ADAS. Mức 3 là 2–20 cm
-và mức 2 là 21–50 cm. Mức 1 từ 51 đến 100 cm vẫn cảnh báo. Mỗi bên độc lập.
+Điểm mù dùng hai cặp trái/phải, đối chiếu mức với cm theo ADAS. Mức 1 là 2–10 cm, mức 2 là trên 10 đến 20 cm, mức 3 là trên 20 đến 50 cm. Mức 0 là đường trống trên 50 cm. Các số mức được sắp theo thiết kế mới, mức 1 gần nhất. Mỗi bên độc lập.
 Sáu đèn phụ không có tín hiệu điều khiển được ẩn. Hai đèn phanh chỉ sáng khi
 trạng thái OR đang bật. Khi dữ liệu quá hạn, số RPM, tốc độ và tầm chạy hiện
 `—` theo nhóm tương ứng. Giá trị 0 hợp lệ vẫn hiển thị là 0.
@@ -52,7 +51,7 @@ trạng thái OR đang bật. Khi dữ liệu quá hạn, số RPM, tốc độ 
   Dùng `timedatectl status` để kiểm tra. Ví dụ cài múi giờ Việt Nam bằng
   `sudo timedatectl set-timezone Asia/Ho_Chi_Minh`.
 - **Trạng thái ADAS** nằm cạnh số D. Chẳng hạn `CC / ACTIVE` cho biết CC đang
-  hoạt động, `ACC / FOLLOW` cho biết đang bám khoảng cách, và `CC / STANDBY · SPEED RANGE`
+  hoạt động, `ACC / CRAWL` cho biết đang bám đuôi với mục tiêu 30 km/h. `ACC / FREE` dùng 50 km/h khi trên 50 cm, `ACC / STOP` đếm 3 giây dừng, `ACC / HOLD` chờ cú nhích ga mới. Trạng thái `CC / CANCELLED · DRIVER ACCEL` cho biết người lái đã đạp ga vượt ngưỡng và CC được hủy, và `CC / STANDBY · SPEED RANGE`
   cho biết tốc độ chưa đủ điều kiện. AEB WARNING, BRAKING và RECOVERY được ưu tiên
   hiển thị. Nếu mất cả yêu cầu BCM và trạng thái ADAS, mục này hiện `ADAS / —`.
 
@@ -80,14 +79,14 @@ lại mỗi 2 giây khi chưa bind được hoặc khi socket báo mất kết n
 | --- | --- |
 | `010#01`, sau đó `011#00` | Hai đèn phanh sáng trong thời gian nguồn ADAS còn hiệu lực. |
 | `010#00`, `011#01` | Hai đèn phanh sáng theo ECM. Gửi `011#00` để tắt. |
-| `021#15B92800` | 210 RPM, 185 km/h, ga 40%, phanh chân nhả. |
-| `030#01640228030A` | Nháy điểm mù ở cả hai bên (100 cm trái, 10 cm phải). |
+| `021#15B9280080063C41` | 210 RPM, 185 km/h, ga 40%, phanh chân nhả, ADC 1664, duty 60%, yêu cầu ga 65%. |
+| `030#0328020F0105` | Nháy điểm mù ở cả hai bên (40 cm trái, 5 cm phải). |
 | `060#01`, `060#04`, `060#07`, `060#00` | Trái, phải, hazard cùng pha, tắt. |
 | `070#3E50` | 62% nhiên liệu, 80 °C nước làm mát, tầm chạy khoảng 399 km. |
 | `070#FF50` lặp | Nhiệt độ cập nhật. Tầm chạy hiện `—` sau 2,5 s kể từ mẫu xăng hợp lệ cuối. |
-| `050#06` rồi `051#0202000101323200` | Yêu cầu CC rồi CC ACTIVE. |
-| `051#0200010520000006` | ACC STANDBY, lý do FRONT SENSOR. |
-| `051#020100012000000D` | CC STANDBY, lý do ECM FORMAT khi chưa nạp đồng bộ ECM DLC 4. |
+| `050#06` rồi `051#0302000101323200` | Yêu cầu CC rồi CC ACTIVE. |
+| `051#0300010520000006` | ACC STANDBY, lý do FRONT SENSOR. |
+| `051#030100012000000D` | CC STANDBY, lý do ECM FORMAT khi chưa nạp đồng bộ ECM DLC 8. |
 
 Phát lặp các frame khi cần quan sát nhiều chu kỳ nháy và ngừng phát để kiểm tra
 hết hạn. Có thể chạy bộ kiểm thử C++ với Qt 5 trên Linux từ thư mục `BasicApp`:

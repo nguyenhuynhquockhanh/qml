@@ -11,13 +11,13 @@ Item {
     property int aebState: -1
     property int adasReason: -1
 
-    readonly property var ccLabels: ["OFF", "STANDBY", "ACTIVE", "OVERRIDE", "SUSPENDED", "FAULT"]
-    readonly property var accLabels: ["OFF", "STANDBY", "CRUISE", "FOLLOW", "OVERRIDE",
-                                     "STOPPING", "STOPPED", "HOLD", "SUSPENDED", "FAULT"]
+    readonly property var ccLabels: ["OFF", "STANDBY", "ACTIVE", "OVERRIDE", "CANCELLED", "FAULT"]
+    readonly property var accLabels: ["OFF", "STANDBY", "FREE", "CRAWL", "OVERRIDE",
+                                     "STOP", "STOP", "HOLD", "CANCELLED", "FAULT"]
     readonly property var aebLabels: ["OFF", "READY", "WARNING", "BRAKING", "RECOVERY", "FAULT"]
     readonly property var reasonLabels: ["", "RESELECT", "MODE", "MODE TIMEOUT", "SPEED TIMEOUT",
                                          "PEDAL TIMEOUT", "FRONT SENSOR", "DRIVER BRAKE", "AEB",
-                                         "OVERRIDE LIMIT", "SPEED RANGE", "CAN", "TASK", "ECM FORMAT"]
+                                         "DRIVER ACCEL", "SPEED RANGE", "CAN", "TASK", "ECM FORMAT"]
     readonly property bool aebPriority: aebState >= 2 && aebState <= 4
     readonly property string requestedCruise: requestedModes < 0 ? ""
         : (requestedModes & 2) ? "CC" : (requestedModes & 1) ? "ACC" : ""
@@ -28,7 +28,7 @@ Item {
     readonly property string stateText: pendingRequest ? "REQUESTED" : aebState < 0 ? "—" : aebPriority ? aebLabels[aebState]
         : accState > 0 ? accLabels[accState] : ccState > 0 ? ccLabels[ccState] : aebLabels[aebState]
     readonly property string detailText: adasReason > 0 && adasReason < reasonLabels.length
-        && (stateText === "FAULT" || stateText === "SUSPENDED" || stateText === "STANDBY")
+        && (stateText === "FAULT" || stateText === "CANCELLED" || stateText === "STANDBY")
         ? stateText + " · " + reasonLabels[adasReason] : stateText
 
     // Cum thong tin tren cung: gio/ngay, cap so va trang thai ADAS.
