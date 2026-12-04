@@ -9,26 +9,35 @@ frame. Qt quản lý vòng lặp hiển thị.
 | --- | --- | --- | --- | ---: |
 | `0x010` | ADAS | 1. Yêu cầu phanh tự động, `00` hoặc `01`. | Bật đèn phanh nếu nguồn ADAS hoặc nguồn ECM đang báo phanh. | 250 ms |
 | `0x011` | ECM | 1. Trạng thái phanh tổng hợp, `00` hoặc `01`. | Từng nguồn có thời hạn riêng. Một nguồn gửi `00` chỉ xóa trạng thái của nguồn đó. | 250 ms |
-| `0x021` | ECM | 8. `[RPM/10, km/h, ga %, phanh chân, ADC thấp, ADC cao, duty %, duty ga %]`. | RPM = byte 0 × 10. Tốc độ = byte 1, từ 0 đến 240 km/h. ECM phát mỗi 50 ms. | 350 ms |
+| `0x021` | ECM | 2. `[RPM/10, km/h]`. | RPM = byte 0 × 10. Tốc độ = byte 1, từ 0 đến 240 km/h. ECM phát mỗi 50 ms. | 350 ms |
 | `0x030` | ADAS | 6. `[mức trái, cm trái, mức trước, cm trước, mức phải, cm phải]`. | Nháy cùng một nhịp cho cả ba mức trong phạm vi 2–50 cm. Xa hơn hoặc `FF FF` tắt bên tương ứng. | 350 ms |
 | `0x050` | BCM | 1. B0 ACC, B1 CC, B2 AEB. | Hiện REQUESTED khi BCM đã yêu cầu CC/ACC nhưng ADAS chưa xác nhận. | 500 ms |
-| `0x051` | ADAS | 8. [version=3, CC, ACC, AEB, flags, set km/h, target km/h, reason]. | Hiện trạng thái thật theo byte 1–3, kèm lý do khi chờ, tạm dừng hoặc lỗi. ECM nhận lệnh điều khiển trực tiếp từ 020. | 500 ms |
+| `0x051` | ADAS | 8. [version=4, CC, ACC, AEB, flags, set km/h, target km/h, reason]. | Hiện trạng thái thật theo byte 1–3, kèm lý do khi chờ, tạm dừng hoặc lỗi. ECM nhận lệnh điều khiển trực tiếp từ 020. | 500 ms |
 | `0x060` | BCM | 1. `00` tắt, `01` trái, `04` phải, `07` hazard. | Cả hai mũi tên dùng cùng bộ định thời 400 ms mỗi pha, để hazard nháy đồng thời. | 350 ms |
-| `0x070` | ECM | 2. `[nhiên liệu %, nước làm mát °C]`. Mỗi byte có mã `FF` riêng. | Cung phụ E–F theo 0–100%, C–H theo 0–100 °C, mỗi đơn vị là 1 °C. | 2.500 ms riêng từng kênh |
+| `0x070` | ECM | 8. `[nhiên liệu %, °C, ADC thấp, ADC cao, phanh chân, duty %, duty ga %, flags]`. Hai byte đầu có mã `FF` riêng. | Cung phụ E–F theo 0–100%, C–H theo 0–100 °C, mỗi đơn vị là 1 °C. | 2.500 ms riêng từng kênh |
 
-`0x020` mang ba byte `[RPM mục tiêu / 10, km/h mục tiêu, quyền điều khiển]`.
-Byte cuối `00` chọn ga ADC, `01` cho ACC, `02` cho CC, `80` cấm lực kéo,
-`81` giữ dừng hoặc lỗi ACC, `82` lỗi CC. ECM phát phản hồi đo cùng ga và
-phanh chân cho ADAS, BCM và Cluster trên `0x021`. Hai ID `0x022/0x023` được
-gộp vào `0x021`. Cluster chỉ đọc hai byte đầu và vẫn nhận frame DLC 2 của
-phiên bản cũ để hiển thị. Cluster cũng nhận DLC 4. ADAS mới cần DLC 8 và báo `ECM FORMAT` khi nhận
-định dạng cũ. `FF FF` trong hai byte đầu nghĩa là encoder chưa có mẫu mới,
-các byte ga/phanh vẫn có ý nghĩa riêng. Byte ga `FF` báo ADC không hợp lệ.
-Byte 4–5 của 021 là ADC ga 12 bit little-endian, byte 6 là duty đang áp dụng, byte 7 là duty yêu cầu từ ga. Cặp ADC FF FF và duty FF báo dữ liệu chưa hợp lệ. Ngưỡng thoát HOLD tăng hơn 50 count ADC dùng số đo này. Cluster nhận trạng thái chẩn đoán 051 phiên bản 1, 2 và 3. ECM mô hình dùng
-270 RPM tương ứng 240 km/h và quy đổi
-tốc độ từ RPM trước khi lượng tử hóa
-RPM theo bước 10 vòng/phút. Khi đo 208 RPM, trên dây là `15 B9` (hex) và số trên
-đồng hồ là 210 RPM, 185 km/h. Cluster lấy trực tiếp byte km/h.
+`0x020` và `0x021` đều dài **2 byte**, theo thứ tự RPM/10 và km/h.
+021 là phản hồi đo từ ECM. 020 là mục tiêu ADAS; `FF FF` trả quyền về ADC ga,
+`00 00` yêu cầu mục tiêu 0, còn phanh tự động đi qua 010. 050 cho biết lựa chọn
+ACC/CC; ECM chỉ nhận mục tiêu tự điều khiển khi có lựa chọn tương ứng.
+Hai ID 022/023 vẫn được bỏ.
+
+Thông tin phục vụ bàn đạp, HOLD và hủy CC nằm trong trạng thái ECM 070,
+phát mỗi 50 ms. Byte 2–3 là ADC 12 bit little-endian, byte 4 phanh chân,
+byte 5 duty đang áp dụng, byte 6 duty yêu cầu từ ga. Byte 7 có bit 0 ADC hợp lệ,
+bit 1 encoder hợp lệ, bit 2 phanh chân hợp lệ. BCM chỉ dùng byte phanh khi
+bit 2 bật; ADC hỏng không che được thao tác phanh. Cluster đọc hai byte đầu
+cho xăng/nhiệt và cũng hỗ trợ định dạng 070 hai byte cũ để hiển thị.
+
+Nhấn CC dưới 30 km/h hoặc khi 021 quá 300 ms không có mẫu hợp lệ sẽ bị BCM
+từ chối. Nút tắt CC luôn được chấp nhận. REQUESTED chỉ thể hiện lựa chọn
+đang chờ ADAS xác nhận. Nếu không có 051, sau 500 ms màn hình hiện
+**ADAS OFFLINE**, không tiếp tục báo REQUESTED vô thời hạn.
+051 phiên bản 4 lý do 14 báo **FAULT · STARTUP**, số lỗi khởi động ở byte 5.
+
+Cluster nhận 051 phiên bản 1–4. ECM dùng 270 RPM tương ứng 240 km/h.
+208 RPM được truyền `021#15B9`, hiển thị 210 RPM do lượng tử hóa và 185 km/h.
+Cluster lấy trực tiếp byte km/h.
 
 Bốn đại lượng RPM, km/h, mức xăng và nhiệt độ dùng trung vị của ba mẫu gần nhất
 cho từng kênh. Mẫu đầu sau khi kết nối hoặc hết hạn hiển thị ngay. Một số 0 đơn lẻ
@@ -79,14 +88,14 @@ lại mỗi 2 giây khi chưa bind được hoặc khi socket báo mất kết n
 | --- | --- |
 | `010#01`, sau đó `011#00` | Hai đèn phanh sáng trong thời gian nguồn ADAS còn hiệu lực. |
 | `010#00`, `011#01` | Hai đèn phanh sáng theo ECM. Gửi `011#00` để tắt. |
-| `021#15B9280080063C41` | 210 RPM, 185 km/h, ga 40%, phanh chân nhả, ADC 1664, duty 60%, yêu cầu ga 65%. |
+| `021#15B9` | 210 RPM, 185 km/h. |
 | `030#0328020F0105` | Nháy điểm mù ở cả hai bên (40 cm trái, 5 cm phải). |
 | `060#01`, `060#04`, `060#07`, `060#00` | Trái, phải, hazard cùng pha, tắt. |
-| `070#3E50` | 62% nhiên liệu, 80 °C nước làm mát, tầm chạy khoảng 399 km. |
-| `070#FF50` lặp | Nhiệt độ cập nhật. Tầm chạy hiện `—` sau 2,5 s kể từ mẫu xăng hợp lệ cuối. |
-| `050#06` rồi `051#0302000101323200` | Yêu cầu CC rồi CC ACTIVE. |
-| `051#0300010520000006` | ACC STANDBY, lý do FRONT SENSOR. |
-| `051#030100012000000D` | CC STANDBY, lý do ECM FORMAT khi chưa nạp đồng bộ ECM DLC 8. |
+| `070#3E508006003C4107` | 62% nhiên liệu, 80 °C nước làm mát, tầm chạy khoảng 399 km. |
+| `070#FF508006003C4107` lặp | Nhiệt độ cập nhật. Tầm chạy hiện `—` sau 2,5 s kể từ mẫu xăng hợp lệ cuối. |
+| `050#06` rồi `051#0402000101323200` | Yêu cầu CC rồi CC ACTIVE. |
+| `051#0400010520000006` | ACC STANDBY, lý do FRONT SENSOR. |
+| `051#040000052002000E` | ADAS FAULT · STARTUP, lỗi khởi động 2 tại byte 5. |
 
 Phát lặp các frame khi cần quan sát nhiều chu kỳ nháy và ngừng phát để kiểm tra
 hết hạn. Có thể chạy bộ kiểm thử C++ với Qt 5 trên Linux từ thư mục `BasicApp`:

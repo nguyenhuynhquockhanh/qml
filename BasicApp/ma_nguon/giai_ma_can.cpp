@@ -44,9 +44,8 @@ CanTelemetryDecoder::FrameKind CanTelemetryDecoder::applyFrame(
         return EcmBrake;
 
     case 0x021:
-        // The shared ECM frame appends pedal and physical brake to measured
-        // motion. Legacy DLC 2 still supplies the same two display values.
-        if ((frame.can_dlc != 2 && frame.can_dlc != 4 && frame.can_dlc != 8) || frame.data[1] > 240)
+        // 021 carries measured RPM and km/h only.
+        if (frame.can_dlc != 2 || frame.data[1] > 240)
             return Ignored;
         m_model->setMotion(frame.data[1], int(frame.data[0]) * 10);
         return Motion;
@@ -66,7 +65,7 @@ CanTelemetryDecoder::FrameKind CanTelemetryDecoder::applyFrame(
         return RequestedMode;
 
     case 0x051:
-        if (frame.can_dlc != 8 || (frame.data[0] != 1 && frame.data[0] != 2 && frame.data[0] != 3) || frame.data[1] > 5
+        if (frame.can_dlc != 8 || (frame.data[0] != 1 && frame.data[0] != 2 && frame.data[0] != 3 && frame.data[0] != 4) || frame.data[1] > 5
                 || frame.data[2] > 9 || frame.data[3] > 5)
             return Ignored;
         m_model->setAdasStatus(frame.data[1], frame.data[2], frame.data[3], frame.data[7]);
@@ -83,7 +82,7 @@ CanTelemetryDecoder::FrameKind CanTelemetryDecoder::applyFrame(
     }
 
     case 0x070: {
-        if (frame.can_dlc != 2)
+        if (frame.can_dlc != 2 && frame.can_dlc != 8)
             return Ignored;
         const bool fuel = frame.data[0] <= 100;
         const bool coolant = frame.data[1] <= 100;

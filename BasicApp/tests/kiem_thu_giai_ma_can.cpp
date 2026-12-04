@@ -32,10 +32,10 @@ int main(int argc, char *argv[])
 
     // Real ECM Cluster payload: encoded RPM and simulated km/h are independent.
     CHECK(!model.motionValid());
-    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 40, 0})) == Kind::Motion);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9})) == Kind::Motion);
     CHECK(model.motionValid() && model.rpm() == 210 && model.speed() == 185);
-    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 40, 0, 0x80, 0x06, 60, 65})) == Kind::Motion);
-    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 0xFF, 1})) == Kind::Motion);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 40, 0, 0x80, 0x06, 60, 65})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 0xFF, 1})) == Kind::Ignored);
     CHECK(model.motionValid() && model.rpm() == 210 && model.speed() == 185);
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 40, 0, 0})) == Kind::Ignored);
     model.clearMotion();
@@ -109,7 +109,7 @@ int main(int argc, char *argv[])
     CHECK(decoder.applyFrame(makeFrame(0x060, {0x00})) == Kind::TurnSignals);
     CHECK(!model.turnLeft() && !model.turnRight());
 
-    CHECK(decoder.applyFrame(makeFrame(0x070, {72, 95})) == Kind::FuelCoolant);
+    CHECK(decoder.applyFrame(makeFrame(0x070, {72, 95, 0x80, 0x06, 0, 60, 65, 7})) == Kind::FuelCoolant);
     CHECK(model.fuelValid() && model.fuelPercent() == 72);
     CHECK(model.coolantValid() && model.coolantC() == 95);
     CHECK(decoder.applyFrame(makeFrame(0x070, {0xFF, 94})) == Kind::Coolant);
@@ -146,7 +146,10 @@ int main(int argc, char *argv[])
     CHECK(model.accState() == 6);
     CHECK(decoder.applyFrame(makeFrame(0x051, {3, 0, 7, 1, 1, 50, 0, 0})) == Kind::AdasStatus);
     CHECK(model.accState() == 7);
-    CHECK(decoder.applyFrame(makeFrame(0x051, {4, 0, 0, 0, 0, 0, 0, 0})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {5, 0, 0, 0, 0, 0, 0, 0})) == Kind::Ignored);
+
+    CHECK(decoder.applyFrame(makeFrame(0x051, {4, 0, 0, 5, 32, 2, 0, 14})) == Kind::AdasStatus);
+    CHECK(model.adasReason() == 14);
 
     CHECK(decoder.applyFrame(makeFrame(0x040, {0})) == Kind::Ignored);
     CHECK(decoder.applyFrame(makeFrame(0x050, {6})) == Kind::RequestedMode);

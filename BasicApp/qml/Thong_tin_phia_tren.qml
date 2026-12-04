@@ -17,15 +17,30 @@ Item {
     readonly property var aebLabels: ["OFF", "READY", "WARNING", "BRAKING", "RECOVERY", "FAULT"]
     readonly property var reasonLabels: ["", "RESELECT", "MODE", "MODE TIMEOUT", "SPEED TIMEOUT",
                                          "PEDAL TIMEOUT", "FRONT SENSOR", "DRIVER BRAKE", "AEB",
-                                         "DRIVER ACCEL", "SPEED RANGE", "CAN", "TASK", "ECM FORMAT"]
+                                         "DRIVER ACCEL", "SPEED RANGE", "CAN", "TASK", "ECM FORMAT", "STARTUP"]
+    property bool requestWaiting: false
+    property bool hadAdasStatus: false
+    onAebStateChanged: if (aebState >= 0) hadAdasStatus = true
+    readonly property bool statusMissing: aebState < 0
+    readonly property bool requestNeedsStatus: requestedModes >= 0 && (requestedModes & 3) !== 0 && statusMissing
+    onRequestNeedsStatusChanged: {
+        requestWaiting = requestNeedsStatus && !hadAdasStatus
+        if (requestWaiting) requestTimer.restart()
+        else requestTimer.stop()
+    }
+    Timer {
+        id: requestTimer
+        interval: 500
+        onTriggered: root.requestWaiting = false
+    }
     readonly property bool aebPriority: aebState >= 2 && aebState <= 4
     readonly property string requestedCruise: requestedModes < 0 ? ""
         : (requestedModes & 2) ? "CC" : (requestedModes & 1) ? "ACC" : ""
     readonly property bool pendingRequest: !aebPriority && requestedCruise !== ""
-        && ccState <= 0 && accState <= 0
-    readonly property string modeName: pendingRequest ? requestedCruise : aebPriority ? "AEB" : accState > 0 ? "ACC"
+        && ccState <= 0 && accState <= 0 && (statusMissing || (aebState <= 1 && adasReason <= 0))
+    readonly property string modeName: adasReason === 14 && !statusMissing ? "ADAS" : pendingRequest ? requestedCruise : aebPriority ? "AEB" : accState > 0 ? "ACC"
                                        : ccState > 0 ? "CC" : aebState > 0 ? "AEB" : "ADAS"
-    readonly property string stateText: pendingRequest ? "REQUESTED" : aebState < 0 ? "—" : aebPriority ? aebLabels[aebState]
+    readonly property string stateText: pendingRequest ? (statusMissing && !requestWaiting ? "ADAS OFFLINE" : "REQUESTED") : aebState < 0 ? "ADAS OFFLINE" : aebPriority ? aebLabels[aebState]
         : accState > 0 ? accLabels[accState] : ccState > 0 ? ccLabels[ccState] : aebLabels[aebState]
     readonly property string detailText: adasReason > 0 && adasReason < reasonLabels.length
         && (stateText === "FAULT" || stateText === "CANCELLED" || stateText === "STANDBY")
@@ -90,7 +105,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: root.detailText
-                color: root.stateText === "FAULT" || root.aebPriority ? "#ffb063" : "#9ab5c5"
+                color: root.stateText === "FAULT" || root.stateText === "ADAS OFFLINE" || root.aebPriority ? "#ffb063" : "#9ab5c5"
                 font.pixelSize: 10
                 minimumPixelSize: 8
                 fontSizeMode: Text.HorizontalFit
