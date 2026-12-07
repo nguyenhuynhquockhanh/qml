@@ -1,5 +1,4 @@
 import QtQuick 2.15
-import QtQuick.Shapes 1.15
 
 Item {
     id: root
@@ -38,6 +37,10 @@ Item {
     readonly property real faceRadius: dialRadius - dialSize * 0.035
     readonly property real arcRadius: faceRadius - dialSize * 0.075
     readonly property real outerArcRadius: arcRadius + dialSize * 0.032
+    readonly property real lightOuterRadius: outerArcRadius + dialSize * 0.008
+    readonly property real lightInnerRadius: lightOuterRadius - dialSize * 0.064
+    readonly property real subLightOuterRadius: arcRadius + dialSize * 0.013
+    readonly property real subLightInnerRadius: subLightOuterRadius - dialSize * 0.031
     readonly property real dangerProgress: maxValue > minValue
                                            ? Math.max(0, Math.min(1,
                                                (dangerStart - minValue)
@@ -48,14 +51,15 @@ Item {
     readonly property real pathStartAngle: startAngle - 90
     readonly property real dangerArcStartAngle: pathStartAngle + dangerProgress * sweepAngle
     readonly property real headAngle: pathStartAngle + progress * sweepAngle
-    readonly property real headRadians: headAngle * Math.PI / 180
-    readonly property color headColor: dangerSweep > 0 ? "#ffdde3" : "#e4faff"
 
     readonly property real subStartAngle: -150
     readonly property real subSweep: 60
     readonly property real subProgress: Math.max(0, Math.min(1, subValue))
-    readonly property real subMarkerAngle:
-        (subStartAngle - 90 - subProgress * subSweep) * Math.PI / 180
+    readonly property real subHeadAngle: subStartAngle - 90 - subProgress * subSweep
+    readonly property real subNormalStart: subGaugeType === "fuel" ? 0.15 : 0
+    readonly property real subNormalEnd: subGaugeType === "fuel" ? 1 : 0.88
+    readonly property real subDangerStart: subGaugeType === "fuel" ? 0 : 0.88
+    readonly property real subDangerEnd: subGaugeType === "fuel" ? 0.15 : 1
     readonly property color subColor:
         (subGaugeType === "fuel" ? subProgress <= 0.15 : subProgress >= 0.88)
         ? dangerColor : accentColor
@@ -77,6 +81,137 @@ Item {
     onShowSubGaugeChanged: requestBackgroundPaint()
     onSubMinTextChanged: requestBackgroundPaint()
     onSubMaxTextChanged: requestBackgroundPaint()
+
+    // Filled light surfaces stay below the cached ticks and labels.
+    Item {
+        x: (root.width - root.dialSize) / 2
+        y: (root.height - root.dialSize) / 2
+        width: root.dialSize
+        height: width
+
+        Vung_sang_cung {
+            anchors.fill: parent
+            outerRadius: root.lightOuterRadius
+            innerRadius: root.lightInnerRadius
+            startAngle: root.pathStartAngle
+            sweepAngle: root.dangerProgress * root.sweepAngle
+            lightColor: root.accentColor
+            opacity: 0.17
+        }
+        Vung_sang_cung {
+            anchors.fill: parent
+            outerRadius: root.lightOuterRadius
+            innerRadius: root.lightInnerRadius
+            startAngle: root.dangerArcStartAngle
+            sweepAngle: (1 - root.dangerProgress) * root.sweepAngle
+            lightColor: root.dangerColor
+            innerColor: "#771b3a"
+            coreColor: "#ffa2ae"
+            opacity: 0.26
+        }
+
+        Item {
+            objectName: "mainSweep"
+            anchors.fill: parent
+            visible: root.valueValid
+
+            Vung_sang_cung {
+                anchors.fill: parent
+                outerRadius: root.lightOuterRadius
+                innerRadius: root.lightInnerRadius
+                startAngle: root.pathStartAngle
+                sweepAngle: root.normalSweep
+                lightColor: root.accentColor
+            }
+            Vung_sang_cung {
+                anchors.fill: parent
+                outerRadius: root.lightOuterRadius
+                innerRadius: root.lightInnerRadius
+                startAngle: root.dangerArcStartAngle
+                sweepAngle: root.dangerSweep
+                lightColor: root.dangerColor
+                innerColor: "#941636"
+                coreColor: "#ffb5bf"
+            }
+            // Narrow radial blade at the reading, including a valid zero.
+            Vung_sang_cung {
+                objectName: "mainSweepHead"
+                anchors.fill: parent
+                outerRadius: root.lightOuterRadius + 1
+                innerRadius: root.lightInnerRadius - 6
+                startAngle: root.headAngle - 0.6
+                sweepAngle: 1.2
+                lightColor: root.dangerSweep > 0 ? root.dangerColor : "#8cdeff"
+                innerColor: root.dangerSweep > 0 ? "#b93252" : "#2b8fe9"
+                coreColor: "#f0fbff"
+            }
+        }
+
+        Item {
+            anchors.fill: parent
+            visible: root.showSubGauge
+
+            Vung_sang_cung {
+                anchors.fill: parent
+                outerRadius: root.subLightOuterRadius
+                innerRadius: root.subLightInnerRadius
+                startAngle: root.subStartAngle - 90 - root.subNormalStart * root.subSweep
+                sweepAngle: -(root.subNormalEnd - root.subNormalStart) * root.subSweep
+                lightColor: root.accentColor
+                opacity: 0.22
+            }
+            Vung_sang_cung {
+                anchors.fill: parent
+                outerRadius: root.subLightOuterRadius
+                innerRadius: root.subLightInnerRadius
+                startAngle: root.subStartAngle - 90 - root.subDangerStart * root.subSweep
+                sweepAngle: -(root.subDangerEnd - root.subDangerStart) * root.subSweep
+                lightColor: root.dangerColor
+                innerColor: "#941636"
+                coreColor: "#ffb5bf"
+                opacity: 0.40
+            }
+
+            Item {
+                objectName: "subSweep"
+                anchors.fill: parent
+                visible: root.subGaugeValid
+
+                Vung_sang_cung {
+                    anchors.fill: parent
+                    outerRadius: root.subLightOuterRadius
+                    innerRadius: root.subLightInnerRadius
+                    startAngle: root.subStartAngle - 90 - root.subNormalStart * root.subSweep
+                    sweepAngle: -Math.max(0, Math.min(root.subProgress, root.subNormalEnd)
+                                         - root.subNormalStart) * root.subSweep
+                    lightColor: root.accentColor
+                }
+                Vung_sang_cung {
+                    anchors.fill: parent
+                    outerRadius: root.subLightOuterRadius
+                    innerRadius: root.subLightInnerRadius
+                    startAngle: root.subStartAngle - 90 - root.subDangerStart * root.subSweep
+                    sweepAngle: -Math.max(0, Math.min(root.subProgress, root.subDangerEnd)
+                                         - root.subDangerStart) * root.subSweep
+                    lightColor: root.dangerColor
+                    innerColor: "#941636"
+                    coreColor: "#ffb5bf"
+                }
+                // Fixed-width head keeps even 1 degree C legible without changing its value.
+                Vung_sang_cung {
+                    objectName: "subSweepHead"
+                    anchors.fill: parent
+                    outerRadius: root.subLightOuterRadius + 2
+                    innerRadius: root.subLightInnerRadius - 3
+                    startAngle: root.subHeadAngle + 0.65
+                    sweepAngle: -1.3
+                    lightColor: root.subColor
+                    innerColor: root.subColor
+                    coreColor: "#f0fbff"
+                }
+            }
+        }
+    }
 
     Canvas {
         id: backgroundCanvas
@@ -108,24 +243,6 @@ Item {
             function radians(angle) {
                 return (angle - 90) * Math.PI / 180
             }
-
-            var arcRadius = root.arcRadius
-            var startRad = radians(root.startAngle)
-            var endRad = radians(root.startAngle + root.sweepAngle)
-            ctx.beginPath()
-            ctx.arc(cx, cy, arcRadius, startRad, endRad)
-            ctx.lineWidth = 1.2
-            ctx.strokeStyle = "#1a3341"
-            ctx.stroke()
-
-            // Ray ngoai giu hinh dang thang do khi chua co du lieu.
-            ctx.beginPath()
-            ctx.arc(cx, cy, root.outerArcRadius, startRad, endRad)
-            ctx.lineCap = "round"
-            ctx.lineWidth = root.dialSize * 0.013
-            ctx.strokeStyle = "#243745"
-            ctx.stroke()
-            ctx.lineCap = "butt"
 
             var range = root.maxValue - root.minValue
             var majorCount = Math.max(1, Math.round(range / root.majorStep))
@@ -169,22 +286,6 @@ Item {
                 var subStart = root.subStartAngle
                 var subEnd = subStart - root.subSweep
 
-                ctx.beginPath()
-                ctx.arc(cx, cy, subRadius, radians(subStart), radians(subEnd), true)
-                ctx.lineWidth = 3.2
-                ctx.strokeStyle = "#334955"
-                ctx.stroke()
-
-                // Reserve is at E. The hot zone is at H.
-                var zoneStart = root.subGaugeType === "fuel" ? 0 : 0.88
-                var zoneEnd = root.subGaugeType === "fuel" ? 0.15 : 1
-                ctx.beginPath()
-                ctx.arc(cx, cy, subRadius, radians(subStart - zoneStart * root.subSweep),
-                        radians(subStart - zoneEnd * root.subSweep), true)
-                ctx.strokeStyle = "#be3049"
-                ctx.lineWidth = 3.2
-                ctx.stroke()
-
                 // Vach chia cua dong ho phu.
                 for (var j = 0; j <= 6; ++j) {
                     var subFraction = j / 6
@@ -222,52 +323,6 @@ Item {
         }
     }
 
-    // Phan dong chi ve muc gia tri, giu mat Canvas va cac vach chia tinh.
-    Item {
-        x: (root.width - root.dialSize) / 2
-        y: (root.height - root.dialSize) / 2
-        width: root.dialSize
-        height: width
-        visible: root.showSubGauge && root.subGaugeValid
-
-        Shape {
-            anchors.fill: parent
-            visible: root.subProgress > 0
-
-            ShapePath {
-                fillColor: "transparent"
-                strokeColor: root.accentColor
-                strokeWidth: 3.2
-                capStyle: ShapePath.RoundCap
-
-                PathAngleArc {
-                    centerX: root.dialRadius
-                    centerY: root.dialRadius
-                    radiusX: root.arcRadius
-                    radiusY: root.arcRadius
-                    readonly property real fillStart: root.subGaugeType === "fuel" ? 0.15 : 0
-                    readonly property real fillEnd: root.subGaugeType === "fuel"
-                                                    ? root.subProgress : Math.min(0.88, root.subProgress)
-                    startAngle: root.subStartAngle - 90 - fillStart * root.subSweep
-                    sweepAngle: -Math.max(0, fillEnd - fillStart) * root.subSweep
-                    moveToStart: true
-                }
-            }
-        }
-
-        Rectangle {
-            width: root.dialSize * 0.025
-            height: width
-            radius: width / 2
-            x: root.dialRadius + root.arcRadius * Math.cos(root.subMarkerAngle) - width / 2
-            y: root.dialRadius + root.arcRadius * Math.sin(root.subMarkerAngle) - height / 2
-            color: "#f7fbff"
-            border.color: root.subColor
-            border.width: 1.5
-            antialiasing: true
-        }
-    }
-
     Image {
         visible: root.showSubGauge && source !== ""
         x: (root.width - width) / 2
@@ -279,65 +334,6 @@ Item {
         fillMode: Image.PreserveAspectFit
         smooth: true
         mipmap: true
-    }
-
-    // Draw directly into the scene graph to avoid two large off-screen layers.
-    Shape {
-        id: outerArc
-        x: (root.width - root.dialSize) / 2
-        y: (root.height - root.dialSize) / 2
-        width: root.dialSize
-        height: width
-        visible: root.progress > 0
-
-
-        ShapePath {
-            fillColor: "transparent"
-            strokeColor: root.normalSweep > 0 ? root.accentColor
-                                               : "transparent"
-            strokeWidth: root.dialSize * 0.012
-            capStyle: ShapePath.RoundCap
-
-            PathAngleArc {
-                centerX: root.dialRadius
-                centerY: root.dialRadius
-                radiusX: root.outerArcRadius
-                radiusY: root.outerArcRadius
-                startAngle: root.pathStartAngle
-                sweepAngle: root.normalSweep
-                moveToStart: true
-            }
-        }
-
-        ShapePath {
-            fillColor: "transparent"
-            strokeColor: root.dangerSweep > 0 ? root.dangerColor
-                                               : "transparent"
-            strokeWidth: root.dialSize * 0.012
-            capStyle: ShapePath.RoundCap
-
-            PathAngleArc {
-                centerX: root.dialRadius
-                centerY: root.dialRadius
-                radiusX: root.outerArcRadius
-                radiusY: root.outerArcRadius
-                startAngle: root.dangerArcStartAngle
-                sweepAngle: root.dangerSweep
-                moveToStart: true
-            }
-        }
-    }
-
-    Rectangle {
-        visible: outerArc.visible
-        width: root.dialSize * 0.025
-        height: root.dialSize * 0.008
-        radius: height / 2
-        x: outerArc.x + root.dialRadius + root.outerArcRadius * Math.cos(root.headRadians) - width / 2
-        y: outerArc.y + root.dialRadius + root.outerArcRadius * Math.sin(root.headRadians) - height / 2
-        rotation: root.headAngle + 90
-        color: root.headColor
-        antialiasing: true
     }
 
     Column {

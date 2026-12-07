@@ -5,6 +5,7 @@
         <file>qml/Nen_cum_dong_ho.qml</file>
         <file>qml/Cum_hai_dong_ho.qml</file>
         <file>qml/Dong_ho.qml</file>
+        <file>qml/Vung_sang_cung.qml</file>
         <file>qml/Thong_tin_phia_tren.qml</file>
         <file>qml/Thong_tin_hanh_trinh.qml</file>
         <file>qml/Canh_duong.qml</file>

@@ -77,6 +77,22 @@ mũi tên hai chiều, nét rõ ở kích thước icon nhỏ, nền trong suố
   cho biết tốc độ chưa đủ điều kiện. AEB WARNING, BRAKING và RECOVERY được ưu tiên
   hiển thị. Nếu mất cả yêu cầu BCM và trạng thái ADAS, mục này hiện `ADAS / —`.
 
+## Dải sáng trên bốn đồng hồ
+
+Speed/RPM và hai cung xăng/nhiệt độ dùng vùng vành khăn có độ rộng, thay cho
+nét stroke tròn mảnh. `qml/Vung_sang_cung.qml` đóng vùng bằng hai cung ngược
+chiều và tô [RadialGradient của Qt Quick Shapes](https://doc.qt.io/qt-6/qml-qtquick-shapes-radialgradient.html):
+xanh đậm mờ ở phía tâm, xanh sáng ở mép ngoài. Một vệt hướng tâm hẹp đánh dấu
+đầu quét. Ở bố cục 1024 × 600, dải chính rộng khoảng 22 px, dải phụ khoảng 11 px.
+Vạch chia và chữ nằm trên lớp sáng; Canvas mặt số vẫn được giữ tĩnh.
+
+Vùng sáng chạy từ mức thấp tới giá trị hiện tại. Phần chưa đạt chỉ có nền mờ.
+Xăng có vùng đỏ 0–15% phía E, nhiệt độ có vùng đỏ 88–100 °C phía H.
+Đầu quét có bề rộng cố định nên 1 °C vẫn nhìn thấy; giá trị 0 hợp lệ có đầu quét
+ở mốc đầu. Khi dữ liệu quá hạn, ẩn phần sáng giá trị và đầu quét, giữ thang nền.
+Thang đo, bộ lọc và cách giải mã CAN giữ nguyên. Không có ảnh mới hoặc thư viện
+hiệu ứng blur cần cài thêm cho thay đổi này.
+
 ## Chạy trên Raspberry Pi
 
 Build lại `BasicApp.pro` bằng Qt 5.15 kit của Pi sau khi cập nhật mã nguồn.
