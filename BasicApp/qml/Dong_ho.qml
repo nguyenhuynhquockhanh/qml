@@ -11,7 +11,7 @@ Item {
     property int minorTicksPerStep: 4
     property string titleText: "SPEED"
     property string unitText: "km/h"
-    property color accentColor: "#35bde9"
+    property color accentColor: "#79d5ef"
     property color dangerColor: "#ff3558"
     property real dangerStart: 220
     property int displayDecimals: 0
@@ -141,8 +141,8 @@ Item {
                 innerRadius: root.lightInnerRadius - 6
                 startAngle: root.headAngle - 0.6
                 sweepAngle: 1.2
-                lightColor: root.dangerSweep > 0 ? root.dangerColor : "#8cdeff"
-                innerColor: root.dangerSweep > 0 ? "#b93252" : "#2b8fe9"
+                lightColor: root.dangerSweep > 0 ? root.dangerColor : "#b8ebfb"
+                innerColor: root.dangerSweep > 0 ? "#b93252" : "#5aa8cf"
                 coreColor: "#f0fbff"
             }
         }

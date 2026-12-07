@@ -11,9 +11,9 @@ Shape {
     property real innerRadius: Math.max(0, outerRadius - 20)
     property real startAngle: 0
     property real sweepAngle: 0
-    property color lightColor: "#35bde9"
-    property color innerColor: "#164bac"
-    property color coreColor: "#b3ecff"
+    property color lightColor: "#79d5ef"
+    property color innerColor: "#397fa9"
+    property color coreColor: "#d8f5ff"
     readonly property real startRadians: startAngle * Math.PI / 180
 
     visible: Math.abs(sweepAngle) > 0.001 && outerRadius > innerRadius

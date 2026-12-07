@@ -33,7 +33,7 @@ Item {
         valueValid: root.speedValid
         titleText: ""
         unitText: "km/h"
-        accentColor: "#35bde9"
+        accentColor: "#79d5ef"
         dangerColor: "#ff3558"
         dangerStart: 220
         displayDecimals: 0
@@ -63,7 +63,7 @@ Item {
         valueValid: root.rpmValid
         titleText: ""
         unitText: "rpm"
-        accentColor: "#35bde9"
+        accentColor: "#79d5ef"
         dangerColor: "#ff3558"
         dangerStart: 250
         displayDecimals: 0
