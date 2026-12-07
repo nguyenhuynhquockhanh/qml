@@ -10,10 +10,10 @@ frame. Qt quản lý vòng lặp hiển thị.
 | `0x010` | ADAS | 1. Yêu cầu phanh tự động, `00` hoặc `01`. | Bật đèn phanh nếu nguồn ADAS hoặc nguồn ECM đang báo phanh. | 250 ms |
 | `0x011` | ECM | 1. Trạng thái phanh tổng hợp, `00` hoặc `01`. | Từng nguồn có thời hạn riêng. Một nguồn gửi `00` chỉ xóa trạng thái của nguồn đó. | 250 ms |
 | `0x021` | ECM | 2. `[RPM/10, km/h]`. | RPM = byte 0 × 10. Tốc độ = byte 1, từ 0 đến 240 km/h. ECM phát mỗi 50 ms. | 350 ms |
-| `0x030` | ADAS | 6. `[mức trái, cm trái, mức trước, cm trước, mức phải, cm phải]`. | Nháy cùng một nhịp cho cả ba mức trong phạm vi 2–50 cm. Xa hơn hoặc `FF FF` tắt bên tương ứng. | 350 ms |
+| `0x030` | ADAS | 6. `[mức trái, cm trái, mức trước, cm trước, mức phải, cm phải]`. | Nháy cùng một nhịp cho cả ba mức trong phạm vi 2–50 cm. Cặp giữa điều khiển icon cảnh báo phía trước màu vàng. Xa hơn hoặc `FF FF` tắt cảm biến tương ứng. | 350 ms |
 | `0x050` | BCM | 1. B0 ACC, B1 CC, B2 AEB. | Hiện REQUESTED khi BCM đã yêu cầu CC/ACC nhưng ADAS chưa xác nhận. | 500 ms |
 | `0x051` | ADAS | 8. [version=4, CC, ACC, AEB, flags, set km/h, target km/h, reason]. | Hiện trạng thái thật theo byte 1–3, kèm lý do khi chờ, tạm dừng hoặc lỗi. ECM nhận lệnh điều khiển trực tiếp từ 020. | 500 ms |
-| `0x060` | BCM | 1. `00` tắt, `01` trái, `04` phải, `07` hazard. | Cả hai mũi tên dùng cùng bộ định thời 400 ms mỗi pha, để hazard nháy đồng thời. | 350 ms |
+| `0x060` | BCM | 1. `00` tắt, `01` trái, `04` phải, `07` hazard. | Hai mũi tên và icon hazard đỏ dùng cùng bộ định thời 400 ms mỗi pha. Icon hazard bật theo bit 1 của frame hợp lệ `07`. | 350 ms |
 | `0x070` | ECM | 8. `[nhiên liệu %, °C, ADC thấp, ADC cao, phanh chân, duty %, duty ga %, flags]`. Hai byte đầu có mã `FF` riêng. | Cung phụ E–F theo 0–100%, C–H theo 0–100 °C, mỗi đơn vị là 1 °C. | 2.500 ms riêng từng kênh |
 
 `0x020` và `0x021` đều dài **2 byte**, theo thứ tự RPM/10 và km/h.
@@ -46,10 +46,23 @@ cho từng kênh. Mẫu đầu sau khi kết nối hoặc hết hạn hiển th�
 có thể cập nhật nhiệt độ. Nếu một kênh quá 2,5 giây không có mẫu hợp lệ, ẩn vạch
 của kênh đó. Vùng đỏ ở 0–15% nhiên liệu và 88–100 °C nước làm mát.
 
-Điểm mù dùng hai cặp trái/phải, đối chiếu mức với cm theo ADAS. Mức 1 là 2–10 cm, mức 2 là trên 10 đến 20 cm, mức 3 là trên 20 đến 50 cm. Mức 0 là đường trống trên 50 cm. Các số mức được sắp theo thiết kế mới, mức 1 gần nhất. Mỗi bên độc lập.
-Sáu đèn phụ không có tín hiệu điều khiển được ẩn. Hai đèn phanh chỉ sáng khi
+Điểm mù dùng hai cặp trái/phải; cảnh báo phía trước dùng cặp giữa. Cả ba đối chiếu mức với cm theo ADAS. Mức 1 là 2–10 cm, mức 2 là trên 10 đến 20 cm, mức 3 là trên 20 đến 50 cm. Mức 0 là đường trống trên 50 cm. Các số mức được sắp theo thiết kế mới, mức 1 gần nhất. Mỗi cảm biến độc lập; cặp mức/cm không khớp không bật icon đó. Mất frame 030 quá 350 ms tắt cả ba cảnh báo.
+Hai ô phụ trước đây dành cho battery/seatbelt nay là hazard đỏ và cảnh báo phía trước vàng hổ phách. Bốn đèn phụ chưa có tín hiệu điều khiển tiếp tục được ẩn. Hai đèn phanh chỉ sáng khi
 trạng thái OR đang bật. Khi dữ liệu quá hạn, số RPM, tốc độ và tầm chạy hiện
 `—` theo nhóm tương ứng. Giá trị 0 hợp lệ vẫn hiển thị là 0.
+
+Vạch đứt giữa đường trượt từ chân trời về phía xe khi RPM nhận từ 021 lớn hơn 0.
+Tốc độ hiệu ứng tăng liên tục theo RPM: `0,1 + min(RPM, 3000) × 0,01`
+khoảng vạch mỗi giây. RPM bằng 0 hoặc 021 quá hạn 350 ms làm vạch đứng yên
+tại vị trí hiện tại. Đổi RPM không đặt lại pha chuyển động. Bảy hình chữ nhật
+nhỏ chuyển động trong Qt Quick; nền đường Canvas chỉ vẽ lúc khởi tạo/đổi kích thước.
+
+Hai ảnh nền trong suốt nằm ở `images/warning-hazard.png` và
+`images/warning-front-proximity.png`, đã thêm vào tài nguyên và danh sách deploy.
+Chúng được tạo từ mẫu người dùng bằng ImageGen tích hợp (không dùng CLI).
+Prompt thiết kế: tam giác hazard đỏ có dấu chấm than trắng; cảnh báo khoảng cách
+trước màu vàng hổ phách, tam giác chấm than phía trên hai đầu xe đối diện và
+mũi tên hai chiều, nét rõ ở kích thước icon nhỏ, nền trong suốt.
 
 ## Tầm chạy, giờ và trạng thái ADAS
 
@@ -88,8 +101,9 @@ lại mỗi 2 giây khi chưa bind được hoặc khi socket báo mất kết n
 | --- | --- |
 | `010#01`, sau đó `011#00` | Hai đèn phanh sáng trong thời gian nguồn ADAS còn hiệu lực. |
 | `010#00`, `011#01` | Hai đèn phanh sáng theo ECM. Gửi `011#00` để tắt. |
-| `021#15B9` | 210 RPM, 185 km/h. |
-| `030#0328020F0105` | Nháy điểm mù ở cả hai bên (40 cm trái, 5 cm phải). |
+| `021#15B9` | 210 RPM, 185 km/h; vạch đường chạy. Gửi `021#0000` để dừng vạch. |
+| `030#0328020F0105` | Nháy cả hai bên (40 cm trái, 5 cm phải) và icon phía trước (15 cm). |
+| `030#003C020FFFFF` | Chỉ cảnh báo phía trước ở 15 cm. |
 | `060#01`, `060#04`, `060#07`, `060#00` | Trái, phải, hazard cùng pha, tắt. |
 | `070#3E508006003C4107` | 62% nhiên liệu, 80 °C nước làm mát, tầm chạy khoảng 399 km. |
 | `070#FF508006003C4107` lặp | Nhiệt độ cập nhật. Tầm chạy hiện `—` sau 2,5 s kể từ mẫu xăng hợp lệ cuối. |

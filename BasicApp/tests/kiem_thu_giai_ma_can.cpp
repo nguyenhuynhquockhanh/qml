@@ -83,9 +83,9 @@ int main(int argc, char *argv[])
 
     // 030 uses 10/20/50 cm. Clear, contradictory, and missing sides stay dark.
     CHECK(decoder.applyFrame(makeFrame(0x030, {3,50,2,20,1,10})) == Kind::BlindSpots);
-    CHECK(model.blindLeft() && model.blindRight());
+    CHECK(model.blindLeft() && model.blindRight() && model.frontWarning());
     CHECK(decoder.applyFrame(makeFrame(0x030, {0,51,0,100,0,254})) == Kind::BlindSpots);
-    CHECK(!model.blindLeft() && !model.blindRight());
+    CHECK(!model.blindLeft() && !model.blindRight() && !model.frontWarning());
     CHECK(decoder.applyFrame(makeFrame(0x030, {2,20,1,10,3,21})) == Kind::BlindSpots);
     CHECK(model.blindLeft() && model.blindRight());
     CHECK(decoder.applyFrame(makeFrame(0x030, {3,20,0,100,2,21})) == Kind::BlindSpots);
@@ -93,21 +93,46 @@ int main(int argc, char *argv[])
     CHECK(decoder.applyFrame(makeFrame(0x030, {1,11,0,100,1,2})) == Kind::BlindSpots);
     CHECK(!model.blindLeft() && model.blindRight());
     CHECK(decoder.applyFrame(makeFrame(0x030, {255,255,3,30,1,1})) == Kind::BlindSpots);
-    CHECK(!model.blindLeft() && !model.blindRight());
+    CHECK(!model.blindLeft() && !model.blindRight() && model.frontWarning());
     CHECK(decoder.applyFrame(makeFrame(0x030, {3,50,2,20,1,10,0})) == Kind::Ignored);
     CHECK(decoder.applyFrame(makeFrame(0x030, {3,5,7})) == Kind::Ignored);
 
+    // The middle sensor drives the new front warning independently of the sides.
+    for (unsigned cm = 2; cm <= 50; ++cm) {
+        const std::uint8_t level = cm <= 10 ? 1 : cm <= 20 ? 2 : 3;
+        CHECK(decoder.applyFrame(makeFrame(0x030, {255,255,level,
+                static_cast<std::uint8_t>(cm),255,255})) == Kind::BlindSpots);
+        CHECK(model.frontWarning() && !model.blindLeft() && !model.blindRight());
+    }
+    for (const auto pair : {std::initializer_list<std::uint8_t>{0,51},
+                           {255,255}, {1,1}, {1,11}, {2,21}, {3,20}, {3,51}}) {
+        can_frame frame = makeFrame(0x030, {1,8,0,0,2,15});
+        std::copy(pair.begin(), pair.end(), frame.data + 2);
+        CHECK(decoder.applyFrame(frame) == Kind::BlindSpots);
+        CHECK(!model.frontWarning() && model.blindLeft() && model.blindRight());
+    }
+    decoder.applyFrame(makeFrame(0x030, {0,100,1,8,0,100}));
+    CHECK(model.frontWarning());
+    model.clearBlindSpots(); // The existing sonar timeout clears all three warnings.
+    CHECK(!model.frontWarning() && !model.blindLeft() && !model.blindRight());
+
     CHECK(decoder.applyFrame(makeFrame(0x060, {0x01})) == Kind::TurnSignals);
-    CHECK(model.turnLeft() && !model.turnRight());
+    CHECK(model.turnLeft() && !model.turnRight() && !model.hazard());
     CHECK(decoder.applyFrame(makeFrame(0x060, {0x04})) == Kind::TurnSignals);
-    CHECK(!model.turnLeft() && model.turnRight());
+    CHECK(!model.turnLeft() && model.turnRight() && !model.hazard());
     CHECK(decoder.applyFrame(makeFrame(0x060, {0x07})) == Kind::TurnSignals);
-    CHECK(model.turnLeft() && model.turnRight());
+    CHECK(model.turnLeft() && model.turnRight() && model.hazard());
     CHECK(decoder.applyFrame(makeFrame(0x060, {0x02})) == Kind::Ignored);
     CHECK(decoder.applyFrame(makeFrame(0x060, {0, 0})) == Kind::Ignored);
-    CHECK(model.turnLeft() && model.turnRight());
+    CHECK(model.turnLeft() && model.turnRight() && model.hazard());
     CHECK(decoder.applyFrame(makeFrame(0x060, {0x00})) == Kind::TurnSignals);
-    CHECK(!model.turnLeft() && !model.turnRight());
+    CHECK(!model.turnLeft() && !model.turnRight() && !model.hazard());
+    decoder.applyFrame(makeFrame(0x060, {0x07}));
+    model.clearTurnSignals(); // Existing 060 expiry must also hide the hazard icon.
+    CHECK(!model.hazard() && !model.turnLeft() && !model.turnRight());
+    model.setTurnSignals(true, true, true);
+    model.setTurnSignals(true, true, false); // Same arrows, changed hazard only.
+    CHECK(!model.hazard() && model.turnLeft() && model.turnRight());
 
     CHECK(decoder.applyFrame(makeFrame(0x070, {72, 95, 0x80, 0x06, 0, 60, 65, 7})) == Kind::FuelCoolant);
     CHECK(model.fuelValid() && model.fuelPercent() == 72);
@@ -160,13 +185,14 @@ int main(int argc, char *argv[])
     decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9}));
     decoder.applyFrame(makeFrame(0x010, {1}));
     decoder.applyFrame(makeFrame(0x011, {1}));
-    decoder.applyFrame(makeFrame(0x030, {2, 50, 1, 90, 3, 15}));
+    decoder.applyFrame(makeFrame(0x030, {3, 50, 2, 15, 1, 8}));
     decoder.applyFrame(makeFrame(0x060, {0x07}));
     decoder.applyFrame(makeFrame(0x070, {72, 95}));
+    CHECK(model.frontWarning() && model.hazard());
     model.clear();
     CHECK(!model.motionValid() && model.speed() == 0 && model.rpm() == 0);
-    CHECK(!model.braking() && !model.blindLeft() && !model.blindRight());
-    CHECK(!model.turnLeft() && !model.turnRight());
+    CHECK(!model.braking() && !model.blindLeft() && !model.blindRight() && !model.frontWarning());
+    CHECK(!model.turnLeft() && !model.turnRight() && !model.hazard());
     CHECK(!model.fuelValid() && !model.coolantValid());
     CHECK(model.ccState() == -1 && model.accState() == -1 && model.aebState() == -1);
 

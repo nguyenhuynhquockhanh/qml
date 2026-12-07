@@ -6,7 +6,7 @@
 namespace {
 constexpr std::uint8_t unavailable = 0xFF;
 
-bool sideWarning(std::uint8_t level, std::uint8_t distanceCm)
+bool distanceWarning(std::uint8_t level, std::uint8_t distanceCm)
 {
     // A missing or inconsistent pair must never light this side.
     if (distanceCm < 2 || distanceCm == unavailable)
@@ -53,9 +53,10 @@ CanTelemetryDecoder::FrameKind CanTelemetryDecoder::applyFrame(
     case 0x030:
         if (frame.can_dlc != 6)
             return Ignored;
-        // Each side is independent; the front distance is not a blind spot.
-        m_model->setBlindWarnings(sideWarning(frame.data[0], frame.data[1]),
-                                  sideWarning(frame.data[4], frame.data[5]));
+        // Each sensor independently validates its level/distance pair.
+        m_model->setBlindWarnings(distanceWarning(frame.data[0], frame.data[1]),
+                                  distanceWarning(frame.data[4], frame.data[5]),
+                                  distanceWarning(frame.data[2], frame.data[3]));
         return BlindSpots;
 
     case 0x050:
@@ -77,7 +78,8 @@ CanTelemetryDecoder::FrameKind CanTelemetryDecoder::applyFrame(
         const std::uint8_t bits = frame.data[0];
         if (bits != 0x00 && bits != 0x01 && bits != 0x04 && bits != 0x07)
             return Ignored;
-        m_model->setTurnSignals((bits & 0x01) != 0, (bits & 0x04) != 0);
+        m_model->setTurnSignals((bits & 0x01) != 0, (bits & 0x04) != 0,
+                                (bits & 0x02) != 0);
         return TurnSignals;
     }
 

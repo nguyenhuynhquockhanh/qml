@@ -15,5 +15,7 @@
         <file>images/warning-seatbelt.png</file>
         <file>images/warning-oil.png</file>
         <file>images/warning-brake-right.png</file>
+        <file>images/warning-hazard.png</file>
+        <file>images/warning-front-proximity.png</file>
     </qresource>
 </RCC>

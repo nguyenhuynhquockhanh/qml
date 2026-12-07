@@ -5,9 +5,39 @@ Item {
     width: 1024
     height: 600
     property bool braking: false
+    property bool hazardActive: false
+    property bool hazardBlinkOn: true
+    property bool frontWarningActive: false
     property string imagePrefix: ""
 
-    // Cac den canh bao mo phong tu bo icon vector nguoi dung cung cap.
+    // Hai o dang trong duoc dung cho hazard va canh bao khoang cach truoc.
+    Image {
+        objectName: "hazardIndicator"
+        x: 62
+        y: 255
+        width: 28
+        height: 28
+        z: 4
+        source: root.imagePrefix + "warning-hazard.png"
+        sourceSize: Qt.size(128, 128)
+        visible: root.hazardActive && root.hazardBlinkOn
+        fillMode: Image.PreserveAspectFit
+        smooth: true
+        mipmap: true
+    }
+
+    Canh_bao_nhap_nhay {
+        objectName: "frontWarningIndicator"
+        x: 930
+        y: 251
+        width: 36
+        height: 36
+        z: 4
+        active: root.frontWarningActive
+        source: root.imagePrefix + "warning-front-proximity.png"
+        sourceSize: Qt.size(128, 128)
+    }
+
     Item {
         id: warningIndicators
         z: 4
@@ -16,11 +46,9 @@ Item {
         Repeater {
             model: [
                 { px: 65, py: 224, file: "warning-headlamp.png", brake: false },
-                { px: 65, py: 258, file: "warning-battery.png", brake: false },
                 { px: 65, py: 292, file: "warning-tire.png", brake: false },
                 { px: 65, py: 326, file: "warning-brake-left.png", brake: true },
                 { px: 937, py: 224, file: "warning-engine.png", brake: false },
-                { px: 937, py: 258, file: "warning-seatbelt.png", brake: false },
                 { px: 937, py: 292, file: "warning-oil.png", brake: false },
                 { px: 937, py: 326, file: "warning-brake-right.png", brake: true }
             ]

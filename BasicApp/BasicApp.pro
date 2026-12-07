@@ -60,6 +60,9 @@ runtime_assets.files = \
     images/warning-seatbelt.png \
     images/warning-oil.png \
     images/warning-brake-right.png
+runtime_assets.files += \
+    images/warning-hazard.png \
+    images/warning-front-proximity.png
 runtime_assets.path = /home/ras/BasicApp/bin/images
 
 can_service.files = cau_hinh_can0.service

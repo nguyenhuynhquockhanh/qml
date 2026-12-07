@@ -31,6 +31,8 @@ Window {
     readonly property bool turnRight: hasTelemetry && ecuTelemetry.turnRight
     readonly property bool blindLeftActive: hasTelemetry && ecuTelemetry.blindLeft
     readonly property bool blindRightActive: hasTelemetry && ecuTelemetry.blindRight
+    readonly property bool hazardActive: hasTelemetry && ecuTelemetry.hazard
+    readonly property bool frontWarningActive: hasTelemetry && ecuTelemetry.frontWarning
     readonly property int fuelPercent: hasTelemetry ? ecuTelemetry.fuelPercent : 0
     readonly property bool fuelValid: hasTelemetry && ecuTelemetry.fuelValid
     readonly property int coolantC: hasTelemetry ? ecuTelemetry.coolantC : 0
@@ -68,6 +70,8 @@ Window {
         coolantValid: window.coolantValid
         blindLeftActive: window.blindLeftActive
         blindRightActive: window.blindRightActive
+        hazardActive: window.hazardActive
+        frontWarningActive: window.frontWarningActive
         currentDateTime: window.currentDateTime
         requestedModes: window.hasTelemetry ? ecuTelemetry.requestedModes : -1
         ccState: window.hasTelemetry ? ecuTelemetry.ccState : -1

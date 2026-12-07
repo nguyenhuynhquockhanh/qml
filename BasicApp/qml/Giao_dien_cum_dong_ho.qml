@@ -16,6 +16,8 @@ Item {
     property bool turnRight: false
     property bool blindLeftActive: false
     property bool blindRightActive: false
+    property bool hazardActive: false
+    property bool frontWarningActive: false
     property int fuelPercent: 0
     property bool fuelValid: false
     property int coolantC: 0
@@ -42,6 +44,8 @@ Item {
     Canh_duong {
         z: 1
         detailRenderScale: root.detailRenderScale
+        rpmVal: root.rpmVal
+        motionValid: root.motionValid
     }
 
     Cum_hai_dong_ho {
@@ -84,6 +88,9 @@ Item {
     Cum_bieu_tuong_canh_bao {
         z: 4
         braking: root.braking
+        hazardActive: root.hazardActive
+        hazardBlinkOn: signalLamps.blinkOn
+        frontWarningActive: root.frontWarningActive
         imagePrefix: root.imagePrefix
     }
 
@@ -93,6 +100,7 @@ Item {
     }
 
     Den_tin_hieu {
+        id: signalLamps
         z: 16
         blindLeftActive: root.blindLeftActive
         blindRightActive: root.blindRightActive

@@ -86,24 +86,29 @@ void EcuDataModel::setEcmBrake(bool active)
     setBrakeSource(m_ecmBrake, active);
 }
 
-void EcuDataModel::setBlindWarnings(bool left, bool right)
+void EcuDataModel::setBlindWarnings(bool left, bool right, bool front)
 {
     const bool leftUpdated = m_blindLeft != left;
     const bool rightUpdated = m_blindRight != right;
+    const bool frontUpdated = m_frontWarning != front;
     m_blindLeft = left;
     m_blindRight = right;
+    m_frontWarning = front;
     if (leftUpdated)
         emit blindLeftChanged();
     if (rightUpdated)
         emit blindRightChanged();
+    if (frontUpdated)
+        emit frontWarningChanged();
 }
 
-void EcuDataModel::setTurnSignals(bool left, bool right)
+void EcuDataModel::setTurnSignals(bool left, bool right, bool hazard)
 {
-    if (m_turnLeft == left && m_turnRight == right)
+    if (m_turnLeft == left && m_turnRight == right && m_hazard == hazard)
         return;
     m_turnLeft = left;
     m_turnRight = right;
+    m_hazard = hazard;
     emit turnSignalsChanged();
 }
 

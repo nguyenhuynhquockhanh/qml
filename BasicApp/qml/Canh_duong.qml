@@ -5,6 +5,30 @@ Item {
     width: 1024
     height: 600
     property real detailRenderScale: 2
+    property real rpmVal: 0
+    property bool motionValid: false
+    readonly property bool laneMoving: motionValid && isFinite(rpmVal) && rpmVal > 0
+    // Phase advances by one dash spacing, so changing RPM never restarts it.
+    property real lanePhase: 0
+    property double lastLaneUpdateMs: 0
+    readonly property real dashSpacingsPerSecond:
+        0.1 + Math.min(Math.max(rpmVal, 0), 3000) * 0.01
+
+    onLaneMovingChanged: lastLaneUpdateMs = Date.now()
+    onVisibleChanged: lastLaneUpdateMs = Date.now()
+
+    Timer {
+        interval: 16
+        running: root.laneMoving && root.visible
+        repeat: true
+        onTriggered: {
+            var now = Date.now()
+            var elapsed = Math.max(0, Math.min(100, now - root.lastLaneUpdateMs))
+            root.lastLaneUpdateMs = now
+            root.lanePhase = (root.lanePhase
+                              + elapsed * root.dashSpacingsPerSecond / 1000) % 1
+        }
+    }
 
     // Lan duong phoi canh, ve mot lan o 2x de sac net tren man hinh Pi.
     Canvas {
@@ -93,14 +117,32 @@ Item {
             ctx.lineTo(234, h)
             ctx.stroke()
 
-            ctx.setLineDash([12, 12])
-            ctx.lineWidth = 1.4
-            ctx.strokeStyle = "rgba(219,235,244,0.72)"
-            ctx.beginPath()
-            ctx.moveTo(160, horizonY + 14)
-            ctx.lineTo(160, h)
-            ctx.stroke()
-            ctx.setLineDash([])
+        }
+    }
+
+    // Only these small scene-graph rectangles move. The road Canvas stays cached.
+    Item {
+        x: 352
+        y: 215
+        width: 320
+        height: 270
+        z: 2
+        clip: true
+
+        Repeater {
+            model: 7
+            delegate: Rectangle {
+                readonly property real depth: (index + root.lanePhase) / 7
+                x: 160 - width / 2
+                y: 48 + 222 * Math.pow(depth, 1.7)
+                width: 0.8 + 1.8 * depth
+                height: 3 + 17 * Math.pow(depth, 1.5)
+                radius: width / 2
+                color: "#dbebf4"
+                opacity: 0.72 * Math.min(1, depth * 7)
+                         * Math.min(1, (1 - depth) * 12)
+                antialiasing: true
+            }
         }
     }
 }

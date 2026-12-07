@@ -17,8 +17,10 @@ class EcuDataModel : public QObject
     Q_PROPERTY(bool braking READ braking NOTIFY brakingChanged)
     Q_PROPERTY(bool blindLeft READ blindLeft NOTIFY blindLeftChanged)
     Q_PROPERTY(bool blindRight READ blindRight NOTIFY blindRightChanged)
+    Q_PROPERTY(bool frontWarning READ frontWarning NOTIFY frontWarningChanged)
     Q_PROPERTY(bool turnLeft READ turnLeft NOTIFY turnSignalsChanged)
     Q_PROPERTY(bool turnRight READ turnRight NOTIFY turnSignalsChanged)
+    Q_PROPERTY(bool hazard READ hazard NOTIFY turnSignalsChanged)
     Q_PROPERTY(int fuelPercent READ fuelPercent NOTIFY fuelChanged)
     Q_PROPERTY(bool fuelValid READ fuelValid NOTIFY fuelChanged)
     Q_PROPERTY(int coolantC READ coolantC NOTIFY coolantChanged)
@@ -39,8 +41,10 @@ public:
     bool braking() const { return m_adasBrake || m_ecmBrake; }
     bool blindLeft() const { return m_blindLeft; }
     bool blindRight() const { return m_blindRight; }
+    bool frontWarning() const { return m_frontWarning; }
     bool turnLeft() const { return m_turnLeft; }
     bool turnRight() const { return m_turnRight; }
+    bool hazard() const { return m_hazard; }
     int fuelPercent() const { return m_fuelPercent; }
     bool fuelValid() const { return m_fuelValid; }
     int coolantC() const { return m_coolantC; }
@@ -49,8 +53,8 @@ public:
     void setMotion(int speedKmh, int rpm);
     void setAdasBrake(bool active);
     void setEcmBrake(bool active);
-    void setBlindWarnings(bool left, bool right);
-    void setTurnSignals(bool left, bool right);
+    void setBlindWarnings(bool left, bool right, bool front = false);
+    void setTurnSignals(bool left, bool right, bool hazard = false);
     void setFuelCoolant(int fuelPercent, bool fuelValid,
                         int coolantC, bool coolantValid);
 
@@ -76,6 +80,7 @@ signals:
     void brakingChanged();
     void blindLeftChanged();
     void blindRightChanged();
+    void frontWarningChanged();
     void turnSignalsChanged();
     void fuelChanged();
     void coolantChanged();
@@ -101,8 +106,10 @@ private:
     bool m_ecmBrake = false;
     bool m_blindLeft = false;
     bool m_blindRight = false;
+    bool m_frontWarning = false;
     bool m_turnLeft = false;
     bool m_turnRight = false;
+    bool m_hazard = false;
     int m_fuelPercent = 0;
     bool m_fuelValid = false;
     int m_coolantC = 0;

@@ -12,14 +12,19 @@ NhaCungCapAnh::NhaCungCapAnh(const QString &assetDirectory)
 QImage NhaCungCapAnh::requestImage(const QString &id, QSize *size,
                                    const QSize &requestedSize)
 {
-    Q_UNUSED(requestedSize)
-
-    const QImage source(m_assetDirectory + QLatin1Char('/') + id);
+    QImage source(m_assetDirectory + QLatin1Char('/') + id);
     if (source.isNull()) {
         qWarning() << "Cannot load dashboard image:" << id;
         if (size)
             *size = QSize();
         return QImage();
+    }
+    // Small warning icons request a bounded texture instead of the full artwork.
+    if (requestedSize.width() > 0 && requestedSize.height() > 0
+            && (source.width() > requestedSize.width()
+                || source.height() > requestedSize.height())) {
+        source = source.scaled(requestedSize, Qt::KeepAspectRatio,
+                               Qt::SmoothTransformation);
     }
 
     // Format premultiplied tranh Qt Quick tao image worker de convert tren Pi.
