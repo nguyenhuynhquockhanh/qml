@@ -30,7 +30,7 @@ int main(int argc, char *argv[])
     startup.start();
     // The platform may default to EGLFS without an environment variable/argument.
     const bool eglfs = QGuiApplication::platformName().startsWith(QStringLiteral("eglfs"));
-    qInfo().noquote() << "Cluster build: prepared-images-v3; platform:"
+    qInfo().noquote() << "Cluster build: bundled-images-v4; platform:"
                      << QGuiApplication::platformName();
     if (!verifyGpuBeforeQml(eglfs))
         return 2;

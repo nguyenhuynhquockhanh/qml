@@ -17,5 +17,23 @@
         <file>images/warning-brake-right.png</file>
         <file>images/warning-hazard.png</file>
         <file>images/warning-front-proximity.png</file>
+        <!-- Pixel da chuan bi di cung binary, khong phu thuoc deploy thu muc rieng.
+             Khong nen lai de Pi doc pixel ma khong giai nen/chuyen doi. -->
+        <file compression-algorithm="none">images/da_chuan_bi/cluster-bezel.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/vehicle-top-display.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/blind-spot-left.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/blind-spot-right.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/fuel-pump.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/coolant-temperature.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/warning-headlamp.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/warning-battery.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/warning-tire.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/warning-brake-left.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/warning-engine.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/warning-seatbelt.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/warning-oil.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/warning-brake-right.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/warning-hazard.argb</file>
+        <file compression-algorithm="none">images/da_chuan_bi/warning-front-proximity.argb</file>
     </qresource>
 </RCC>

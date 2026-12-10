@@ -1,6 +1,6 @@
 # Nap anh tren Raspberry Pi
 
-Ban `prepared-images-v3` bo `convertToFormat()` va `scaled()` khoi
+Ban `bundled-images-v4` giu viec bo `convertToFormat()` va `scaled()` khoi
 `NhaCungCapAnh::requestImage()`. Qt Quick 5.15
 (`qtdeclarative/src/quick/util/qquickpixmapcache.cpp`,
 `QQuickDefaultTextureFactory`) tu convert anh neu format khong phai RGB32
@@ -9,10 +9,17 @@ chuyen cung cong viec do sang ben trong Qt. Async chi doi thread nap anh,
 khong lam giam tong cong viec chuyen doi pixel.
 
 Viec chuan bi pixel duoc chuyen sang desktop. `images/da_chuan_bi/*.argb`
-duoc commit cung source va deploy bang `BasicApp.pro`. File gom dong header
+duoc commit cung source va nhung khong nen vao `images.qrc`. File gom dong header
 ASCII `CLARGB1 <width> <height>\n`, tiep theo la width*height*4 byte BGRA
 premultiplied little-endian, khop QImage::Format_ARGB32_Premultiplied tren
 Pi aarch64 little-endian. Khong nen mo file nay nhu PNG.
+
+Ban v3 chi doc file ben ngoai binary nen neu Qt Creator chua deploy thu muc
+`images/da_chuan_bi`, toan bo icon, xe va khung bi mat. Ban v4 nhung du 16
+anh vao executable. Neu file ben ngoai thieu hoac hong, provider tu doc
+`:/images/da_chuan_bi/` trong binary. Chi copy executable moi cung du anh.
+Tai nguyen pixel nhung khong nen, nen khong phat sinh giai nen PNG hay
+premultiply lai tren Pi. Binary tang khoang 8.2 MiB tai nguyen.
 
 Provider doc truc tiep vao QImage, kiem tra kich thuoc/do dai, cache theo
 ten file va tra ve ban sao chia se pixel. `requestedSize` khong kich hoat
@@ -44,22 +51,28 @@ g++ -std=c++11 -fPIC $(pkg-config --cflags Qt5Gui) \
 
 Chay lai sau moi lan thay PNG; commit ca PNG va file `.argb` tuong ung.
 Cong cu nay khong duoc lien ket vao BasicApp va khong chay tren Pi.
-Deploy tu Qt Creator phai gom `prepared_assets` cung binary; neu copy thu
-cong, copy ca thu muc `images/da_chuan_bi` vao
+Build lai binary sau khi thay anh de cap nhat resource nhung. Deploy tu Qt
+Creator van cai `prepared_assets` de tuong thich, nhung file ngoai khong
+con bat buoc. Neu muon dung file ngoai thay cho ban nhung, dat tai
 `/home/ras/BasicApp/bin/images/da_chuan_bi`.
 
 ## Kiem thu
 
 ```sh
+rcc images.qrc -o /tmp/cluster_images.cpp
 g++ -std=c++11 -fPIC -I. $(pkg-config --cflags Qt5Quick) \
   tests/kiem_thu_nap_anh.cpp ma_nguon/nha_cung_cap_anh.cpp \
+  /tmp/cluster_images.cpp \
   -o /tmp/kiem_thu_nap_anh $(pkg-config --libs Qt5Quick)
-/tmp/kiem_thu_nap_anh images
+QT_QPA_PLATFORM=offscreen /tmp/kiem_thu_nap_anh images
 ```
 
 Test so sanh pixel va alpha cua tat ca 16 anh voi PNG tham chieu, xac nhan
 cache dung chung vung pixel qua nhieu requestedSize, khong co pooled task
 do provider tao, tu choi file thieu/sai/truncated va duong dan vuot thu muc.
+Test lap lai voi thu muc ngoai khong ton tai, so sanh du 16 anh nhung voi
+PNG goc, thu khung ngoai bi hong va doi tat ca QML Image bat dong bo dat
+trang thai Ready khi chi co tai nguyen nhung trong binary.
 
 ## Xac minh tren Pi sau deploy
 
@@ -67,9 +80,10 @@ do provider tao, tu choi file thieu/sai/truncated va duong dan vuot thu muc.
 ECU_IMAGE_DIAGNOSTICS=1 /home/ras/BasicApp/bin/BasicApp -platform eglfs
 ```
 
-Log phai co `Cluster build: prepared-images-v3`, GL_RENDERER V3D, roi
+Log phai co `Cluster build: bundled-images-v4`, GL_RENDERER V3D, roi
 `Prepared dashboard image: ... loaded once in ... ms`, QML loaded va first
-frame swapped. Moi anh chi doc dia mot lan trong vong doi provider. Sau khi
+frame swapped. Duong dan `:/images/da_chuan_bi/...` cho biet dang doc anh
+nhung trong binary. Moi anh chi nap mot lan trong vong doi provider. Sau khi
 cho khoang 30 giay, xem `top -H -p <PID>`; nhap nhay/cap nhat CAN khong
 duoc tao log nap anh moi. So sanh CPU luc khoi dong va khi on dinh rieng.
 300% CPU la xap xi 3 nhan, tuong duong 75% tong nang luc cua Pi 4 nhan.

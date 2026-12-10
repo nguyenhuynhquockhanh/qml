@@ -1,10 +1,15 @@
 #include "ma_nguon/nha_cung_cap_anh.h"
-#include <QCoreApplication>
+#include <QGuiApplication>
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QDebug>
+#include <QResource>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QElapsedTimer>
+#include <QThread>
 #include <cstdlib>
 
 static void require(bool condition, const char *message)
@@ -17,7 +22,7 @@ static void require(bool condition, const char *message)
 
 int main(int argc, char **argv)
 {
-    QCoreApplication app(argc, argv);
+    QGuiApplication app(argc, argv);
     require(app.arguments().size() == 2, "Provide BasicApp/images directory");
     const QDir directory(app.arguments()[1]);
     NhaCungCapAnh provider(directory.absolutePath());
@@ -46,6 +51,18 @@ int main(int argc, char **argv)
     require(provider.requestImage("missing.png", nullptr, {}).isNull(), "Missing image accepted");
     QTemporaryDir temporary;
     require(temporary.isValid(), "Cannot create temporary directory");
+    // Mo phong Pi chi duoc copy binary: khong co bat ky thu muc anh ben ngoai nao.
+    NhaCungCapAnh bundledProvider(temporary.path() + "/no-external-images");
+    for (auto it = expected.constBegin(); it != expected.constEnd(); ++it) {
+        const QString path = ":/images/da_chuan_bi/" + it.key().left(it.key().size() - 4) + ".argb";
+        const QResource resource(path);
+        require(resource.isValid() && resource.compressionAlgorithm() == QResource::NoCompression,
+                "Prepared image must be embedded without compression");
+        QSize size;
+        const QImage image = bundledProvider.requestImage(it.key(), &size, {});
+        require(image == it.value() && size == image.size(), "Bundled fallback lost image/alpha");
+        require(QThreadPool::globalInstance()->activeThreadCount() == 0, "Bundled fallback started pooled work");
+    }
     QDir(temporary.path()).mkdir("da_chuan_bi");
     QFile invalid(temporary.path() + "/da_chuan_bi/bad.argb");
     require(invalid.open(QIODevice::WriteOnly), "Cannot create invalid fixture");
@@ -53,5 +70,40 @@ int main(int argc, char **argv)
     invalid.close();
     NhaCungCapAnh invalidProvider(temporary.path());
     require(invalidProvider.requestImage("bad.png", nullptr, {}).isNull(), "Truncated image accepted");
-    qInfo() << "PASS:" << expected.size() << "prepared assets, alpha/pixel equality, cache and invalid input";
+    require(QFile::copy(invalid.fileName(), temporary.path() + "/da_chuan_bi/cluster-bezel.argb"),
+            "Cannot create corrupted external bezel fixture");
+    require(invalidProvider.requestImage("cluster-bezel.png", nullptr, {}) == expected["cluster-bezel.png"],
+            "Corrupted external image must recover from bundled resource");
+
+    // Kiem tra ca duong QML asynchronous, khong chi goi provider truc tiep.
+    QQmlEngine engine;
+    engine.addImageProvider("dashboard", new NhaCungCapAnh(temporary.path() + "/no-external-images"));
+    QList<QObject *> images;
+    for (auto it = expected.constBegin(); it != expected.constEnd(); ++it) {
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick 2.15\nImage { width:32; height:32; asynchronous:true; "
+                          "source: \"image://dashboard/" + it.key().toUtf8() + "\" }", QUrl());
+        QObject *image = component.create();
+        if (!image)
+            qCritical() << component.errors();
+        require(image != nullptr, "QML Image creation failed");
+        images.append(image);
+    }
+    QElapsedTimer deadline;
+    deadline.start();
+    bool ready = false;
+    while (!ready && deadline.elapsed() < 5000) {
+        QCoreApplication::processEvents();
+        ready = true;
+        for (QObject *image : images) {
+            require(image->property("status").toInt() != 3, "QML Image entered Error state");
+            ready = ready && image->property("status").toInt() == 1; // Image.Ready
+        }
+        if (!ready)
+            QThread::msleep(5);
+    }
+    require(ready, "QML images failed to load asynchronously from bundled assets");
+    qDeleteAll(images);
+    qInfo() << "PASS:" << expected.size()
+            << "images: external/bundled pixels, missing deployment, corrupt fallback, async QML Ready";
 }

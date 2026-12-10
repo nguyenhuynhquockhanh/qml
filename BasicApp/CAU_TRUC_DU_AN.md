@@ -6,7 +6,7 @@ giu cua so 1024x600, ti le hien thi va cac gia tri dua vao giao dien.
 | Thu muc/file | Chuc nang |
 | --- | --- |
 | `ma_nguon/cau_hinh_do_hoa.*` | EGLFS KMS/OpenGL ES/basic+vsync; preflight GPU sau QGuiApplication va truoc CAN/QML, kiem tra lai context cua so. |
-| `ma_nguon/nha_cung_cap_anh.*` | Doc pixel premultiplied da chuan bi tai `bin/images/da_chuan_bi`, nap bat dong bo va cache; khong decode/scale/convert anh tren Pi. |
+| `ma_nguon/nha_cung_cap_anh.*` | Doc pixel premultiplied da chuan bi, tu dung ban nhung trong binary neu file ngoai thieu/hong; nap bat dong bo va cache. |
 | `cong_cu/chuan_bi_anh.cpp` | Cong cu desktop tao anh `.argb` tu PNG; xem `TOI_UU_NAP_ANH.md`. |
 | `ma_nguon/nguon_du_lieu_can.*` | Thread CAN receive so huu socket, QSocketNotifier, decoder, model nhan va timer timeout/reconnect. GUI lay snapshot moi nhat moi 33 ms. |
 | `ma_nguon/bo_dem_can.h` | Buffer mot snapshot co dinh, mutex bao ve ban sao; ghi de du lieu cu, khong xep hang signal theo tung frame. |
@@ -19,11 +19,12 @@ giu cua so 1024x600, ti le hien thi va cac gia tri dua vao giao dien.
 | `qml/Canh_duong.qml`, `qml/Xe_trung_bay.qml` | Duong phoi canh shader GPU, vach chay Rectangle va anh xe texture. |
 | `qml/Thong_tin_phia_tren.qml`, `qml/Thong_tin_hanh_trinh.qml` | Gio, ngay, trang thai CC/ACC/AEB, tam chay va ODO. |
 | `qml/Den_tin_hieu.qml`, `qml/Xi_nhan.qml`, `qml/Canh_bao_nhap_nhay.qml`, `qml/Cum_bieu_tuong_canh_bao.qml` | Xi nhan, diem mu va cac icon canh bao. |
-| `images/`, `fonts/` | Tai nguyen dang su dung; `images.qrc` phuc vu QML ngoai Pi, anh tren Pi duoc cai thanh file rieng. |
+| `images/`, `fonts/` | Tai nguyen dang su dung; `images.qrc` nhung ca PNG goc va pixel da chuan bi de binary luon co du anh tren Pi. |
 
 `qmlscene main.qml` dung anh tu `images/` tren may phat trien. Ban Pi dung
 `image://dashboard/` va thu muc `/home/ras/BasicApp/bin/images` de giu cach nap
-anh da chuan bi (can deploy ca `images/da_chuan_bi`). Danh sach QML trong `qml.qrc` giu cung cau truc duong dan voi
+anh da chuan bi. File ngoai `images/da_chuan_bi` la tuy chon; binary tu co ban
+anh nhung du phong. Danh sach QML trong `qml.qrc` giu cung cau truc duong dan voi
 file tren dia. `BasicApp.pro` khai bao cac file C++ va anh can cai len Pi.
 
 Giao thuc CAN va cach cau hinh `can0` duoc mo ta trong `CAN_INPUT.md`.

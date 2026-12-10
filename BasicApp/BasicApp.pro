@@ -44,8 +44,8 @@ QML_DESIGNER_IMPORT_PATH =
 #!isEmpty(target.path): INSTALLS += target
 target.path = /home/ras/BasicApp/bin
 
-# Anh hien thi duoc deploy thanh file rieng tren Pi de Qt khong phai giai ma
-# PNG lon tu qrc va tao nhieu image worker khi khoi dong.
+# Anh goc duoc giu cho qmlscene; anh premultiplied da nhung vao images.qrc.
+# File rieng la tuy chon, binary tu co du icon, xe va khung khi deploy len Pi.
 runtime_assets.files = \
     images/cluster-bezel.png \
     images/vehicle-top-display.png \
