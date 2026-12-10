@@ -30,8 +30,6 @@ Item {
                                      ? Math.max(0, Math.min(1,
                                          (value - minValue) / (maxValue - minValue)))
                                      : 0
-    // Mat dong ho tinh giu do phan giai cao, chi ve lai khi doi kich thuoc hoac thang do.
-    readonly property real renderScale: Math.min(3, Math.max(1.5, outputScale))
     readonly property real dialSize: Math.min(width, height)
     readonly property real dialRadius: dialSize / 2
     readonly property real faceRadius: dialRadius - dialSize * 0.035
@@ -64,25 +62,12 @@ Item {
         (subGaugeType === "fuel" ? subProgress <= 0.15 : subProgress >= 0.88)
         ? dangerColor : accentColor
 
-    function requestBackgroundPaint() {
-        backgroundCanvas.requestPaint()
-    }
+    readonly property int majorCount: Math.max(1, Math.round(
+        (maxValue - minValue) / Math.max(majorStep, 1)))
+    readonly property int tickSubdivision: Math.max(1, minorTicksPerStep)
+    readonly property int tickCount: majorCount * tickSubdivision
 
-    onWidthChanged: {
-        requestBackgroundPaint()
-    }
-    onHeightChanged: {
-        requestBackgroundPaint()
-    }
-    onMinValueChanged: requestBackgroundPaint()
-    onMaxValueChanged: requestBackgroundPaint()
-    onMajorStepChanged: requestBackgroundPaint()
-    onMinorTicksPerStepChanged: requestBackgroundPaint()
-    onShowSubGaugeChanged: requestBackgroundPaint()
-    onSubMinTextChanged: requestBackgroundPaint()
-    onSubMaxTextChanged: requestBackgroundPaint()
-
-    // Filled light surfaces stay below the cached ticks and labels.
+    // GPU light surfaces stay below the retained scene-graph ticks and labels.
     Item {
         x: (root.width - root.dialSize) / 2
         y: (root.height - root.dialSize) / 2
@@ -213,112 +198,96 @@ Item {
         }
     }
 
-    Canvas {
-        id: backgroundCanvas
+    // Retained scene-graph primitives: no Canvas rasterization or paint callback.
+    Item {
         x: (root.width - root.dialSize) / 2
         y: (root.height - root.dialSize) / 2
-        width: Math.ceil(root.dialSize * root.renderScale)
+        width: root.dialSize
         height: width
-        scale: 1 / root.renderScale
-        transformOrigin: Item.TopLeft
-        renderTarget: Canvas.FramebufferObject
-        antialiasing: true
+        visible: root.faceRadius > 60
 
-        onAvailableChanged: if (available) requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-
-        onPaint: {
-            var ctx = getContext("2d")
-            ctx.reset()
-            ctx.scale(root.renderScale, root.renderScale)
-            ctx.clearRect(0, 0, root.dialSize, root.dialSize)
-
-            var cx = root.dialRadius
-            var cy = root.dialRadius
-            var radius = root.faceRadius
-            if (radius <= 60)
-                return
-
-            function radians(angle) {
-                return (angle - 90) * Math.PI / 180
+        Repeater {
+            model: root.tickCount + 1
+            delegate: Rectangle {
+                readonly property bool major: index % root.tickSubdivision === 0
+                readonly property real angle: root.pathStartAngle
+                                              + index / root.tickCount * root.sweepAngle
+                readonly property real radians: angle * Math.PI / 180
+                readonly property real tickLength: root.dialSize * (major ? 0.045 : 0.025)
+                readonly property real midRadius: root.arcRadius - tickLength / 2
+                width: tickLength
+                height: major ? 1.7 : 0.75
+                x: root.dialRadius + midRadius * Math.cos(radians) - width / 2
+                y: root.dialRadius + midRadius * Math.sin(radians) - height / 2
+                rotation: angle
+                transformOrigin: Item.Center
+                color: major ? "#e9f2f7" : "#6e8290"
+                antialiasing: true
             }
+        }
 
-            var range = root.maxValue - root.minValue
-            var majorCount = Math.max(1, Math.round(range / root.majorStep))
-            var totalTicks = majorCount * root.minorTicksPerStep
+        Repeater {
+            model: root.majorCount + 1
+            delegate: Text {
+                readonly property real radians: (root.pathStartAngle
+                    + index / root.majorCount * root.sweepAngle) * Math.PI / 180
+                readonly property real labelRadius: root.arcRadius - root.dialSize * 0.12
+                width: root.dialSize * 0.20
+                height: root.dialSize * 0.075
+                x: root.dialRadius + labelRadius * Math.cos(radians) - width / 2
+                y: root.dialRadius + labelRadius * Math.sin(radians) - height / 2
+                text: Math.round(root.minValue + index / root.majorCount
+                                 * (root.maxValue - root.minValue)).toString()
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                color: "#eef5fa"
+                font.family: "sans-serif"
+                font.pixelSize: Math.round(root.dialSize * 0.04)
+                renderType: Text.QtRendering
+            }
+        }
 
-            ctx.textAlign = "center"
-            ctx.textBaseline = "middle"
+        Item {
+            anchors.fill: parent
+            visible: root.showSubGauge
 
-            for (var i = 0; i <= totalTicks; ++i) {
-                var fraction = i / totalTicks
-                var angle = root.startAngle + fraction * root.sweepAngle
-                var rad = radians(angle)
-                var cosA = Math.cos(rad)
-                var sinA = Math.sin(rad)
-                var isMajor = i % root.minorTicksPerStep === 0
-                var tickOuter = root.arcRadius
-                var tickInner = tickOuter
-                                - root.dialSize * (isMajor ? 0.045 : 0.025)
-
-                ctx.beginPath()
-                ctx.moveTo(cx + tickOuter * cosA, cy + tickOuter * sinA)
-                ctx.lineTo(cx + tickInner * cosA, cy + tickInner * sinA)
-                ctx.lineWidth = isMajor ? 1.7 : 0.75
-                ctx.strokeStyle = isMajor ? "#e9f2f7" : "#6e8290"
-                ctx.stroke()
-
-                if (isMajor) {
-                    var labelRadius = root.arcRadius - root.dialSize * 0.12
-                    var labelValue = root.minValue + (i / totalTicks) * range
-                    ctx.fillStyle = "#eef5fa"
-                    ctx.font = Math.round(root.dialSize * 0.04)
-                               + "px sans-serif"
-                    ctx.fillText(Math.round(labelValue).toString(),
-                                 cx + labelRadius * cosA,
-                                 cy + labelRadius * sinA)
+            Repeater {
+                model: 7
+                delegate: Rectangle {
+                    readonly property real angle: root.subStartAngle - 90
+                                                  - index / 6 * root.subSweep
+                    readonly property real radians: angle * Math.PI / 180
+                    // Original sub ticks extend from radius+6 to radius-5.
+                    readonly property real midRadius: root.arcRadius + 0.5
+                    width: 11
+                    height: 1
+                    x: root.dialRadius + midRadius * Math.cos(radians) - width / 2
+                    y: root.dialRadius + midRadius * Math.sin(radians) - height / 2
+                    rotation: angle
+                    transformOrigin: Item.Center
+                    color: "#9aacb8"
+                    antialiasing: true
                 }
             }
 
-            if (root.showSubGauge) {
-                var subRadius = root.arcRadius
-                var subStart = root.subStartAngle
-                var subEnd = subStart - root.subSweep
-
-                // Vach chia cua dong ho phu.
-                for (var j = 0; j <= 6; ++j) {
-                    var subFraction = j / 6
-                    var subAngle = subStart - subFraction * root.subSweep
-                    var subRad = radians(subAngle)
-                    var subCos = Math.cos(subRad)
-                    var subSin = Math.sin(subRad)
-
-                    ctx.beginPath()
-                    ctx.moveTo(cx + (subRadius + 6) * subCos,
-                               cy + (subRadius + 6) * subSin)
-                    ctx.lineTo(cx + (subRadius - 5) * subCos,
-                               cy + (subRadius - 5) * subSin)
-                    ctx.lineWidth = 1.0
-                    ctx.strokeStyle = "#9aacb8"
-                    ctx.stroke()
+            Repeater {
+                model: 2
+                delegate: Text {
+                    readonly property real radians: (root.subStartAngle - 90
+                                                     - index * root.subSweep) * Math.PI / 180
+                    readonly property real labelRadius: root.arcRadius - root.dialSize * 0.073
+                    width: root.dialSize * 0.10
+                    height: root.dialSize * 0.075
+                    x: root.dialRadius + labelRadius * Math.cos(radians) - width / 2
+                    y: root.dialRadius + labelRadius * Math.sin(radians) - height / 2
+                    text: index === 0 ? root.subMinText : root.subMaxText
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    color: "#dce8f1"
+                    font.family: "sans-serif"
+                    font.pixelSize: Math.round(root.dialSize * 0.04)
+                    renderType: Text.QtRendering
                 }
-
-                // E/F hoac C/H o hai dau cung.
-                var labelRadius = subRadius - root.dialSize * 0.073
-                var minRad = radians(subStart)
-                var maxRad = radians(subEnd)
-                ctx.font = "normal " + Math.round(root.dialSize * 0.04)
-                           + "px sans-serif"
-                ctx.fillStyle = "#dce8f1"
-                ctx.textAlign = "center"
-                ctx.textBaseline = "middle"
-                ctx.fillText(root.subMinText,
-                             cx + labelRadius * Math.cos(minRad),
-                             cy + labelRadius * Math.sin(minRad))
-                ctx.fillText(root.subMaxText,
-                             cx + labelRadius * Math.cos(maxRad),
-                             cy + labelRadius * Math.sin(maxRad))
             }
         }
     }

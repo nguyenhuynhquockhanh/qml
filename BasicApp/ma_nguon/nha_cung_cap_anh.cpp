@@ -28,12 +28,7 @@ QImage NhaCungCapAnh::requestImage(const QString &id, QSize *size,
     }
 
     // Format premultiplied tranh Qt Quick tao image worker de convert tren Pi.
-    QImage premultiplied(source.size(), QImage::Format_ARGB32_Premultiplied);
-    for (int y = 0; y < source.height(); ++y) {
-        QRgb *destination = reinterpret_cast<QRgb *>(premultiplied.scanLine(y));
-        for (int x = 0; x < source.width(); ++x)
-            destination[x] = qPremultiply(source.pixel(x, y));
-    }
+    const QImage premultiplied = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 
     if (size)
         *size = premultiplied.size();

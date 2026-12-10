@@ -29,36 +29,24 @@ Item {
         width: 42 + rangeValue.implicitWidth + (rangeUnit.visible ? 9 + rangeUnit.implicitWidth : 0)
         height: 43
 
-        Canvas {
+        // Small road icon made from retained GPU scene-graph primitives.
+        Item {
             x: 0
             y: 5
-            width: 39 * root.detailRenderScale
-            height: 30 * root.detailRenderScale
-            scale: 1 / root.detailRenderScale
-            transformOrigin: Item.TopLeft
-            renderTarget: Canvas.FramebufferObject
-            antialiasing: true
-
-            onAvailableChanged: if (available) requestPaint()
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-            onPaint: {
-                var ctx = getContext("2d")
-                ctx.reset()
-                ctx.scale(root.detailRenderScale,
-                          root.detailRenderScale)
-                ctx.lineWidth = 2
-                ctx.strokeStyle = "#8ea8bb"
-                ctx.beginPath()
-                ctx.moveTo(7, 26)
-                ctx.lineTo(15, 3)
-                ctx.moveTo(32, 26)
-                ctx.lineTo(24, 3)
-                ctx.stroke()
-                ctx.fillStyle = "#8ea8bb"
-                ctx.fillRect(18, 8, 3, 6)
-                ctx.fillRect(18, 18, 3, 6)
+            width: 39
+            height: 30
+            Rectangle {
+                x: 6; y: 2; width: 2; height: 24.35
+                rotation: 19.18; transformOrigin: Item.Bottom
+                color: "#8ea8bb"; antialiasing: true
             }
+            Rectangle {
+                x: 31; y: 2; width: 2; height: 24.35
+                rotation: -19.18; transformOrigin: Item.Bottom
+                color: "#8ea8bb"; antialiasing: true
+            }
+            Rectangle { x: 18; y: 8; width: 3; height: 6; color: "#8ea8bb" }
+            Rectangle { x: 18; y: 18; width: 3; height: 6; color: "#8ea8bb" }
         }
 
         Text {

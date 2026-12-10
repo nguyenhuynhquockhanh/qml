@@ -3,7 +3,9 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDebug>
+#include <QElapsedTimer>
 #include <QMetaObject>
+#include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QQuickWindow>
@@ -11,6 +13,19 @@
 #include <QSurfaceFormat>
 
 namespace {
+void configureEglfsRenderDefaults()
+{
+    if (qgetenv("QSG_RENDER_LOOP").isEmpty())
+        qputenv("QSG_RENDER_LOOP", "basic");
+    qputenv("QT_QPA_EGLFS_SWAPINTERVAL", "1");
+    QSurfaceFormat format;
+    format.setRenderableType(QSurfaceFormat::OpenGLES);
+    format.setVersion(2, 0);
+    format.setSwapBehavior(QSurfaceFormat::DoubleBuffer);
+    format.setSwapInterval(1);
+    QSurfaceFormat::setDefaultFormat(format);
+}
+
 void stopForGraphicsError(const QString &reason)
 {
     qCritical().noquote() << "Dashboard graphics error:" << reason;
@@ -48,29 +63,84 @@ bool cauHinhDoHoa(int argc, char *argv[])
         }
     }
 
-    // EGLFS KMS + OpenGL ES on Pi, with a dedicated render thread by default.
+    // EGLFS KMS + OpenGL ES. Basic is the compatibility default on this Pi;
+    // the CAN receiver still has its own thread and GPU shaders stay enabled.
     if (eglfs) {
         if (qgetenv("QT_QPA_EGLFS_INTEGRATION").isEmpty())
             qputenv("QT_QPA_EGLFS_INTEGRATION", "eglfs_kms");
         if (qgetenv("QT_QPA_EGLFS_HIDECURSOR").isEmpty())
             qputenv("QT_QPA_EGLFS_HIDECURSOR", "1");
-        if (qgetenv("QSG_RENDER_LOOP").isEmpty())
-            qputenv("QSG_RENDER_LOOP", "threaded");
         // Do not allow an inherited swapinterval=0 to produce an unthrottled loop.
-        qputenv("QT_QPA_EGLFS_SWAPINTERVAL", "1");
+        configureEglfsRenderDefaults();
         QCoreApplication::setAttribute(Qt::AA_UseOpenGLES);
-
-        QSurfaceFormat format;
-        format.setRenderableType(QSurfaceFormat::OpenGLES);
-        format.setVersion(2, 0);
-        format.setSwapBehavior(QSurfaceFormat::DoubleBuffer);
-        format.setSwapInterval(1);
-        QSurfaceFormat::setDefaultFormat(format);
     }
 
     QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
     QQuickWindow::setSceneGraphBackend(QSGRendererInterface::OpenGL);
     return eglfs;
+}
+
+bool verifyGpuBeforeQml(bool actualEglfs)
+{
+    if (!actualEglfs)
+        return true;
+
+    // Qt can select EGLFS as its default platform even without an env/CLI flag.
+    // These defaults are still applied before the first context/Quick window.
+    configureEglfsRenderDefaults();
+    QElapsedTimer elapsed;
+    elapsed.start();
+    qInfo() << "Dashboard GPU preflight +" << elapsed.elapsed()
+            << "ms: creating OpenGL ES context before QML";
+
+    QOpenGLContext context;
+    context.setFormat(QSurfaceFormat::defaultFormat());
+    if (!context.create()) {
+        qCritical() << "Dashboard GPU preflight failed: cannot create OpenGL ES context."
+                      " Check the Pi KMS/V3D/Mesa and EGLFS driver installation.";
+        return false;
+    }
+
+    QOffscreenSurface surface;
+    surface.setFormat(context.format());
+    qInfo() << "Dashboard GPU preflight +" << elapsed.elapsed()
+            << "ms: creating EGL offscreen surface";
+    surface.create();
+    qInfo() << "Dashboard GPU preflight +" << elapsed.elapsed()
+            << "ms: making offscreen context current";
+    if (!surface.isValid() || !context.makeCurrent(&surface)) {
+        qCritical() << "Dashboard GPU preflight failed: cannot make an EGL offscreen surface current."
+                      " Check EGLFS/Mesa support and permissions for /dev/dri."
+                      " QML has not been loaded.";
+        return false;
+    }
+
+    QOpenGLFunctions *functions = context.functions();
+    const QString vendor = glString(functions, GL_VENDOR);
+    const QString renderer = glString(functions, GL_RENDERER);
+    const QString version = glString(functions, GL_VERSION);
+    qInfo().noquote() << "Dashboard GPU preflight GL_VENDOR:" << vendor;
+    qInfo().noquote() << "Dashboard GPU preflight GL_RENDERER:" << renderer;
+    qInfo().noquote() << "Dashboard GPU preflight GL_VERSION:" << version;
+    context.doneCurrent();
+
+    if (renderer.isEmpty()) {
+        qCritical() << "Dashboard GPU preflight failed: GL_RENDERER is empty; QML has not been loaded.";
+        return false;
+    }
+    if (isSoftwareRenderer(renderer.toLatin1())) {
+        if (qgetenv("ECU_ALLOW_SOFTWARE_GL") != "1") {
+            qCritical().noquote()
+                    << "Dashboard GPU preflight rejected CPU renderer:" << renderer
+                    << ". Fix the Pi V3D/Mesa/EGLFS driver path before loading the dashboard."
+                       " ECU_ALLOW_SOFTWARE_GL=1 is a diagnostic override only.";
+            return false;
+        }
+        qWarning().noquote() << "Dashboard GPU preflight software override enabled:" << renderer;
+    }
+
+    qInfo() << "Dashboard GPU preflight finished in" << elapsed.elapsed() << "ms";
+    return true;
 }
 
 void attachGpuDiagnostics(QQuickWindow *window, bool eglfs)

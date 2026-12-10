@@ -1,4 +1,6 @@
 #include <QCoreApplication>
+#include <QDebug>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -22,8 +24,17 @@ double positiveSetting(const char *name, double fallback)
 
 int main(int argc, char *argv[])
 {
-    const bool eglfs = cauHinhDoHoa(argc, argv);
+    cauHinhDoHoa(argc, argv);
     QGuiApplication app(argc, argv);
+    QElapsedTimer startup;
+    startup.start();
+    // The platform may default to EGLFS without an environment variable/argument.
+    const bool eglfs = QGuiApplication::platformName().startsWith(QStringLiteral("eglfs"));
+    qInfo().noquote() << "Cluster build: native-gpu-v2; platform:"
+                     << QGuiApplication::platformName();
+    if (!verifyGpuBeforeQml(eglfs))
+        return 2;
+    qInfo() << "Startup GPU preflight complete at" << startup.elapsed() << "ms";
 
     const QByteArray configuredInterface = qgetenv("ECU_CAN_INTERFACE");
     const QString interfaceName = configuredInterface.isEmpty()
@@ -59,7 +70,21 @@ int main(int argc, char *argv[])
         if (!obj && url == objUrl)
             QCoreApplication::exit(-1);
     }, Qt::QueuedConnection);
+    qInfo() << "Startup loading native GPU scene at" << startup.elapsed() << "ms";
     engine.load(url);
+    qInfo() << "Startup QML loaded at" << startup.elapsed() << "ms";
+    if (!engine.rootObjects().isEmpty()) {
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {
+            QObject::connect(window, &QQuickWindow::frameSwapped, &app,
+                             [startup]() mutable {
+                static bool firstFrame = true;
+                if (firstFrame) {
+                    firstFrame = false;
+                    qInfo() << "Startup first frame swapped at" << startup.elapsed() << "ms";
+                }
+            });
+        }
+    }
 
     return app.exec();
 }

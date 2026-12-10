@@ -31,97 +31,64 @@ Item {
         }
     }
 
-    // Lan duong phoi canh, ve mot lan o 2x de sac net tren man hinh Pi.
-    Canvas {
+    // GPU-only road surface/sky/edge light; no Canvas or CPU blur texture.
+    ShaderEffect {
         id: roadScene
         z: 1
         x: 352
         y: 215
-        width: 320 * root.detailRenderScale
-        height: 270 * root.detailRenderScale
-        scale: 1 / root.detailRenderScale
-        transformOrigin: Item.TopLeft
-        renderTarget: Canvas.FramebufferObject
-        antialiasing: true
-
-        onAvailableChanged: if (available) requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-
-        onPaint: {
-            var ctx = getContext("2d")
-            ctx.reset()
-            ctx.scale(root.detailRenderScale,
-                      root.detailRenderScale)
-
-            var w = 320
-            var h = 270
-            var horizonY = 48
-
-            var sky = ctx.createLinearGradient(0, 0, 0, 132)
-            sky.addColorStop(0.0, "rgba(7,39,63,0)")
-            sky.addColorStop(0.58, "rgba(8,48,78,0.72)")
-            sky.addColorStop(1.0, "rgba(3,16,27,0.08)")
-            ctx.fillStyle = sky
-            ctx.fillRect(0, 0, w, 132)
-
-            var road = ctx.createLinearGradient(0, horizonY, 0, h)
-            road.addColorStop(0.0, "rgba(7,23,34,0.78)")
-            road.addColorStop(1.0, "rgba(0,3,5,0.96)")
-            ctx.beginPath()
-            ctx.moveTo(150, horizonY)
-            ctx.lineTo(170, horizonY)
-            ctx.lineTo(314, h)
-            ctx.lineTo(6, h)
-            ctx.closePath()
-            ctx.fillStyle = road
-            ctx.fill()
-
-            function drawRoadEdges() {
-                ctx.beginPath()
-                ctx.moveTo(150, horizonY)
-                ctx.lineTo(6, h)
-                ctx.moveTo(170, horizonY)
-                ctx.lineTo(314, h)
+        width: 320
+        height: 270
+        fragmentShader: "
+            varying highp vec2 qt_TexCoord0;
+            uniform lowp float qt_Opacity;
+            lowp vec4 premultiply(lowp vec3 color, highp float alpha) {
+                return vec4(color * alpha, alpha);
             }
-
-            // Halo xanh rong tao cam giac be mat kim loai phan chieu.
-            ctx.save()
-            ctx.shadowBlur = 11
-            ctx.shadowColor = "#35bde9"
-            ctx.lineWidth = 7
-            ctx.strokeStyle = "rgba(36,157,216,0.22)"
-            drawRoadEdges()
-            ctx.stroke()
-            ctx.restore()
-
-            var edge = ctx.createLinearGradient(0, horizonY, 0, h)
-            edge.addColorStop(0.0, "#356f91")
-            edge.addColorStop(0.55, "#87d8f5")
-            edge.addColorStop(1.0, "#f0fbff")
-            ctx.lineWidth = 2.7
-            ctx.strokeStyle = edge
-            drawRoadEdges()
-            ctx.stroke()
-
-            ctx.lineWidth = 0.8
-            ctx.strokeStyle = "rgba(240,252,255,0.95)"
-            drawRoadEdges()
-            ctx.stroke()
-
-            ctx.lineWidth = 1.1
-            ctx.strokeStyle = "rgba(32,142,201,0.78)"
-            ctx.beginPath()
-            ctx.moveTo(156, horizonY + 4)
-            ctx.lineTo(86, h)
-            ctx.moveTo(164, horizonY + 4)
-            ctx.lineTo(234, h)
-            ctx.stroke()
-
-        }
+            lowp vec4 over(lowp vec4 top, lowp vec4 bottom) {
+                return top + bottom * (1.0 - top.a);
+            }
+            void main() {
+                highp vec2 p = qt_TexCoord0 * vec2(320.0,270.0);
+                highp float skyT = clamp(p.y / 132.0, 0.0, 1.0);
+                lowp vec4 sky;
+                if (skyT < 0.58)
+                    sky = premultiply(mix(vec3(7.0,39.0,63.0),vec3(8.0,48.0,78.0),skyT/0.58)/255.0,
+                                      mix(0.0,0.72,skyT/0.58));
+                else
+                    sky = premultiply(mix(vec3(8.0,48.0,78.0),vec3(3.0,16.0,27.0),(skyT-0.58)/0.42)/255.0,
+                                      mix(0.72,0.08,(skyT-0.58)/0.42));
+                sky *= 1.0 - smoothstep(131.0,133.0,p.y);
+                highp float depth = clamp((p.y - 48.0) / 222.0, 0.0, 1.0);
+                highp float gate = smoothstep(47.5,48.5,p.y);
+                highp float halfWidth = 10.0 + 144.0 * depth;
+                highp float outside = abs(p.x - 160.0) - halfWidth;
+                highp float roadMask = gate * (1.0 - smoothstep(-0.5,0.5,outside));
+                lowp vec4 road = premultiply(mix(vec3(7.0,23.0,34.0),vec3(0.0,3.0,5.0),depth)/255.0,
+                                            mix(0.78,0.96,depth) * roadMask);
+                lowp vec4 color = over(road, sky);
+                highp float edgeDistance = abs(outside) / 1.1917;
+                highp float glow = 0.26 * (1.0 - smoothstep(0.0,9.0,edgeDistance)) * gate;
+                color = over(premultiply(vec3(0.14,0.62,0.85),glow),color);
+                lowp vec3 edgeColor;
+                if (depth < 0.55)
+                    edgeColor = mix(vec3(53.0,111.0,145.0),vec3(135.0,216.0,245.0),depth/0.55)/255.0;
+                else
+                    edgeColor = mix(vec3(135.0,216.0,245.0),vec3(240.0,251.0,255.0),(depth-0.55)/0.45)/255.0;
+                highp float edge = (1.0 - smoothstep(0.85,1.85,edgeDistance)) * gate;
+                color = over(premultiply(edgeColor,edge),color);
+                highp float highlight = 0.95 * (1.0 - smoothstep(0.0,0.7,edgeDistance)) * gate;
+                color = over(premultiply(vec3(0.94,0.99,1.0),highlight),color);
+                highp float innerDistance = abs(abs(p.x - 160.0) - (4.0 + 70.0 * depth)) / 1.0485;
+                highp float inner = 0.78 * (1.0 - smoothstep(0.1,0.9,innerDistance))
+                                   * smoothstep(51.5,52.5,p.y);
+                color = over(premultiply(vec3(32.0,142.0,201.0)/255.0,inner),color);
+                gl_FragColor = color * qt_Opacity;
+            }
+        "
     }
 
-    // Only these small scene-graph rectangles move. The road Canvas stays cached.
+    // Only these small scene-graph rectangles move; the shader stays static.
     Item {
         x: 352
         y: 215

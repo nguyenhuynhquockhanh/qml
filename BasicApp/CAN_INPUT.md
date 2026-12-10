@@ -5,7 +5,7 @@ Bản Cluster này dùng giao thức của ba node ECM, BCM và ADAS. Nó đọc
 `EcuDataModel`. Thread `CAN receive` sở hữu socket và `QSocketNotifier`, mỗi lần
 xử lý tối đa 32 frame. Decoder, bộ lọc trung vị và timeout chạy trong thread này.
 Một buffer snapshot cố định truyền bản sao sang GUI mỗi 33 ms (khoảng 30 Hz).
-Thread render Qt Quick dùng OpenGL ES để vẽ trên GPU.
+Qt Quick dùng OpenGL ES để vẽ trên GPU.
 
 | ID | Node phát | DLC / dữ liệu | Hiển thị | Hết hạn sau |
 | --- | --- | --- | --- | ---: |
@@ -57,7 +57,7 @@ Vạch đứt giữa đường trượt từ chân trời về phía xe khi RPM 
 Tốc độ hiệu ứng tăng liên tục theo RPM: `0,1 + min(RPM, 3000) × 0,01`
 khoảng vạch mỗi giây. RPM bằng 0 hoặc 021 quá hạn 350 ms làm vạch đứng yên
 tại vị trí hiện tại. Đổi RPM không đặt lại pha chuyển động. Bảy hình chữ nhật
-nhỏ chuyển động trong Qt Quick với nhịp 33 ms; nền đường Canvas chỉ vẽ lúc khởi tạo/đổi kích thước.
+nhỏ chuyển động trong Qt Quick với nhịp 33 ms; nền đường và viền sáng dùng shader GPU.
 
 Hai ảnh nền trong suốt nằm ở `images/warning-hazard.png` và
 `images/warning-front-proximity.png`, đã thêm vào tài nguyên và danh sách deploy.
@@ -87,7 +87,8 @@ nét stroke tròn mảnh. `qml/Vung_sang_cung.qml` dùng
 để tính hình cung và chuyển màu trên GPU, thay cho việc dựng lại path bằng CPU:
 xanh đậm mờ ở phía tâm, xanh sáng ở mép ngoài. Một vệt hướng tâm hẹp đánh dấu
 đầu quét. Ở bố cục 1024 × 600, dải chính rộng khoảng 22 px, dải phụ khoảng 11 px.
-Vạch chia và chữ nằm trên lớp sáng; Canvas mặt số vẫn được giữ tĩnh.
+Vạch chia dùng các Rectangle trong scene graph, chữ dùng Text.QtRendering và
+nằm trên lớp sáng. Không còn Canvas hay callback paint trong giao diện.
 
 Vùng sáng chạy từ mức thấp tới giá trị hiện tại. Phần chưa đạt chỉ có nền mờ.
 Xăng có vùng đỏ 0–15% phía E, nhiệt độ có vùng đỏ 88–100 °C phía H.
@@ -99,7 +100,7 @@ hiệu ứng blur cần cài thêm cho thay đổi này.
 ## Buffer CAN và tải CPU
 
 Luồng xử lý: SocketCAN → thread nhận/decoder/trung vị/timeout → buffer snapshot
-mới nhất → GUI mỗi 33 ms → Qt Quick render thread → OpenGL ES/GPU.
+mới nhất → GUI mỗi 33 ms → Qt Quick/OpenGL ES/GPU.
 
 Buffer `CanSnapshotBuffer` chỉ giữ một bản sao trạng thái và số phiên bản. Dữ liệu
 mới thay bản cũ; không có queue không giới hạn hay queued signal cho từng frame.
@@ -114,23 +115,39 @@ hết hạn ở lượt cập nhật tiếp theo. Độ trễ thêm do nhịp pu
 Qt có thể trễ hơn nếu hệ điều hành/driver quá tải. Khi tắt ứng dụng, thread nhận
 thoát và được join trước khi buffer bị hủy. QML chỉ đọc model thuộc GUI thread.
 
-EGLFS mặc định dùng `QSG_RENDER_LOOP=threaded` và swap interval 1 (vsync).
+EGLFS mặc định dùng `QSG_RENDER_LOOP=basic` và swap interval 1 (vsync), tương thích
+với đường khởi tạo của bản tham chiếu. `basic` vẫn vẽ bằng OpenGL/GPU; thread nhận
+CAN vẫn chạy riêng. Đây là lựa chọn tương thích, không phải kết luận rằng threaded
+là nguyên nhân duy nhất của lỗi trên Pi.
 Biến `QSG_RENDER_LOOP` được đặt rõ vẫn được tôn trọng. Nhịp publish/đường 30 Hz
 không phải giới hạn FPS toàn cục: hiệu ứng opacity có thể còn chạy theo vsync.
-Canvas chữ/vạch chia/nền vẫn vẽ tĩnh bằng CPU rồi được Qt giữ lại; vùng cung sáng
-động dùng shader. CPU vẫn cần cho CAN, JavaScript và xử lý giao diện.
+Nền, đường, xi nhan và vùng cung sáng dùng shader GPU; vạch chia, icon đường nhỏ
+và chữ dùng primitive Qt Quick giữ trong scene graph. CPU vẫn cần cho CAN,
+JavaScript, tạo glyph chữ và giải mã ảnh lần đầu. Ảnh được chuyển định dạng bằng
+hàm Qt tối ưu, thay vòng lặp đọc từng pixel. Không chuyển tác vụ CAN sang GPU.
 
-Ứng dụng log `GL_VENDOR`, `GL_RENDERER`, `GL_VERSION` từ context render thật.
+Trước khi nạp CAN/QML, ứng dụng tạo context OpenGL ES và surface offscreen để
+kiểm tra GPU sớm. Platform thực từ `QGuiApplication::platformName()` được dùng
+để kiểm tra cả trường hợp EGLFS là mặc định, không có tham số `-platform`.
+Ứng dụng log `GL_VENDOR`, `GL_RENDERER`, `GL_VERSION` ở preflight và kiểm tra lại
+context render thật của cửa sổ. Nếu không tạo được context/surface, ứng dụng dừng
+với lỗi rõ ràng trước khi nạp giao diện; cần kiểm tra bộ EGLFS/Mesa/KMS trên Pi.
 Trên Pi cần renderer GPU phù hợp, ví dụ V3D/VC4. Nếu EGLFS dùng llvmpipe,
 softpipe, SwiftShader hoặc renderer CPU khác, ứng dụng báo lỗi và thoát thay vì
 âm thầm chạy đầy các lõi CPU. Cờ OpenGL không tự biến renderer CPU thành GPU;
 cần bộ Mesa/KMS/EGLFS đúng trên Pi. `ECU_ALLOW_SOFTWARE_GL=1` chỉ dành cho chẩn đoán.
 Commit tham chiếu `8608325` chỉ thay file kiểm thử, không thay cấu hình render.
 
+Bản mới in `Cluster build: native-gpu-v2` để nhận biết executable đã được deploy.
+Các mốc `Startup GPU preflight complete`, `Startup QML loaded`,
+`Startup first frame swapped` có thời gian để định vị nếu khởi tạo bị kẹt.
+Log cũ chỉ tới `Animation Driver` chưa đủ xác nhận context GPU đã khởi tạo.
+
 ## Chạy trên Raspberry Pi
 
 Build lại `BasicApp.pro` bằng Qt 5.15 kit của Pi sau khi cập nhật mã nguồn.
-Chạy lại qmake, build và deploy executable; các thay đổi QML được đóng trong qrc.
+Chọn cấu hình Release, chạy lại qmake, clean/rebuild và deploy executable;
+các thay đổi QML được đóng trong qrc. Tắt executable cũ trước khi mở bản mới.
 
 Để kiểm tra renderer (tắt bản ứng dụng đang chạy trước khi mở bản này):
 

@@ -6,36 +6,27 @@ Item {
     height: 600
     property real rasterScale: 1
 
-    // Nen xanh-den phu toan man hinh, toa sang nhe tu tam cluster.
-    Canvas {
-        id: clusterBody
-        x: 0
-        y: 0
-        width: root.width * root.rasterScale
-        height: root.height * root.rasterScale
-        scale: 1 / root.rasterScale
-        transformOrigin: Item.TopLeft
-        renderTarget: Canvas.FramebufferObject
-        antialiasing: true
-
-        onAvailableChanged: if (available) requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-
-        onPaint: {
-            var ctx = getContext("2d")
-            ctx.reset()
-            ctx.scale(root.rasterScale, root.rasterScale)
-
-            var display = ctx.createRadialGradient(512, 285, 12,
-                                                   512, 300, 630)
-            display.addColorStop(0.0, "#0a2b46")
-            display.addColorStop(0.28, "#071d30")
-            display.addColorStop(0.58, "#03101b")
-            display.addColorStop(0.82, "#01070c")
-            display.addColorStop(1.0, "#000204")
-            ctx.fillStyle = display
-            ctx.fillRect(0, 0, root.width, root.height)
-        }
+    // The radial background is evaluated by the GPU at display resolution.
+    // No high-DPI Canvas allocation or CPU-generated texture is needed.
+    ShaderEffect {
+        anchors.fill: parent
+        fragmentShader: "
+            varying highp vec2 qt_TexCoord0;
+            uniform lowp float qt_Opacity;
+            void main() {
+                highp vec2 p = qt_TexCoord0 * vec2(1024.0, 600.0);
+                highp float t = clamp((length(p - vec2(512.0, 300.0)) - 12.0) / 618.0, 0.0, 1.0);
+                lowp vec3 c;
+                if (t < 0.28)
+                    c = mix(vec3(10.0,43.0,70.0), vec3(7.0,29.0,48.0), t / 0.28);
+                else if (t < 0.58)
+                    c = mix(vec3(7.0,29.0,48.0), vec3(3.0,16.0,27.0), (t - 0.28) / 0.30);
+                else if (t < 0.82)
+                    c = mix(vec3(3.0,16.0,27.0), vec3(1.0,7.0,12.0), (t - 0.58) / 0.24);
+                else
+                    c = mix(vec3(1.0,7.0,12.0), vec3(0.0,2.0,4.0), (t - 0.82) / 0.18);
+                gl_FragColor = vec4(c / 255.0, 1.0) * qt_Opacity;
+            }
+        "
     }
 }

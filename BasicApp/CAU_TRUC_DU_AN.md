@@ -5,17 +5,17 @@ giu cua so 1024x600, ti le hien thi va cac gia tri dua vao giao dien.
 
 | Thu muc/file | Chuc nang |
 | --- | --- |
-| `ma_nguon/cau_hinh_do_hoa.*` | EGLFS KMS, OpenGL ES, render loop va DPI. Goi truoc khi tao `QGuiApplication`. |
+| `ma_nguon/cau_hinh_do_hoa.*` | EGLFS KMS/OpenGL ES/basic+vsync; preflight GPU sau QGuiApplication va truoc CAN/QML, kiem tra lai context cua so. |
 | `ma_nguon/nha_cung_cap_anh.*` | Doc anh da cai tai `bin/images` tren Pi, chuyen sang premultiplied truoc khi dua vao Qt Quick. |
 | `ma_nguon/nguon_du_lieu_can.*` | Thread CAN receive so huu socket, QSocketNotifier, decoder, model nhan va timer timeout/reconnect. GUI lay snapshot moi nhat moi 33 ms. |
 | `ma_nguon/bo_dem_can.h` | Buffer mot snapshot co dinh, mutex bao ve ban sao; ghi de du lieu cu, khong xep hang signal theo tung frame. |
 | `ma_nguon/giai_ma_can.*` | Giai ma phanh `0x010/011`, RPM va km/h `0x021`, sonar `0x030`, yeu cau/trang thai ADAS `0x050/051`, xi nhan `0x060` va nhien lieu/nuoc lam mat `0x070`. |
 | `ma_nguon/du_lieu_cum_dong_ho.*` | Gia tri va tin hieu thay doi cho QML. |
 | `qml/Giao_dien_cum_dong_ho.qml` | Ghep cac lop giao dien theo thu tu `z`. |
-| `qml/Cum_hai_dong_ho.qml`, `qml/Dong_ho.qml` | Vi tri hai dong ho va ve mat dong ho dung chung. |
+| `qml/Cum_hai_dong_ho.qml`, `qml/Dong_ho.qml` | Vi tri dong ho, vach chia Rectangle va chu Text.QtRendering; khong Canvas. |
 | `qml/Vung_sang_cung.qml` | ShaderEffect OpenGL ES ve dai sang tren mesh co dinh; thay doi gia tri bang uniform, khong dung PathAngleArc dong. |
-| `qml/Nen_cum_dong_ho.qml`, `qml/Vien_cum_dong_ho.qml` | Nen va khung ngoai. |
-| `qml/Canh_duong.qml`, `qml/Xe_trung_bay.qml` | Duong phoi canh va anh xe. |
+| `qml/Nen_cum_dong_ho.qml`, `qml/Vien_cum_dong_ho.qml` | Nen radial shader GPU va khung anh texture. |
+| `qml/Canh_duong.qml`, `qml/Xe_trung_bay.qml` | Duong phoi canh shader GPU, vach chay Rectangle va anh xe texture. |
 | `qml/Thong_tin_phia_tren.qml`, `qml/Thong_tin_hanh_trinh.qml` | Gio, ngay, trang thai CC/ACC/AEB, tam chay va ODO. |
 | `qml/Den_tin_hieu.qml`, `qml/Xi_nhan.qml`, `qml/Canh_bao_nhap_nhay.qml`, `qml/Cum_bieu_tuong_canh_bao.qml` | Xi nhan, diem mu va cac icon canh bao. |
 | `images/`, `fonts/` | Tai nguyen dang su dung; `images.qrc` phuc vu QML ngoai Pi, anh tren Pi duoc cai thanh file rieng. |
