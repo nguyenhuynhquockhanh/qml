@@ -18,7 +18,8 @@ Item {
     onVisibleChanged: lastLaneUpdateMs = Date.now()
 
     Timer {
-        interval: 16
+        // 30 updates/s are sufficient for the seven small moving dashes.
+        interval: 33
         running: root.laneMoving && root.visible
         repeat: true
         onTriggered: {

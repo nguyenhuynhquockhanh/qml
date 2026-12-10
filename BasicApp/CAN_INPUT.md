@@ -2,8 +2,10 @@
 
 Bản Cluster này dùng giao thức của ba node ECM, BCM và ADAS. Nó đọc CAN chuẩn
 11 bit ở 125 kbit/s qua SocketCAN, giải mã trong C++ và đẩy giá trị vào QML qua
-`EcuDataModel`. `QSocketNotifier` nhận sự kiện dữ liệu, mỗi lần xử lý tối đa 32
-frame. Qt quản lý vòng lặp hiển thị.
+`EcuDataModel`. Thread `CAN receive` sở hữu socket và `QSocketNotifier`, mỗi lần
+xử lý tối đa 32 frame. Decoder, bộ lọc trung vị và timeout chạy trong thread này.
+Một buffer snapshot cố định truyền bản sao sang GUI mỗi 33 ms (khoảng 30 Hz).
+Thread render Qt Quick dùng OpenGL ES để vẽ trên GPU.
 
 | ID | Node phát | DLC / dữ liệu | Hiển thị | Hết hạn sau |
 | --- | --- | --- | --- | ---: |
@@ -55,7 +57,7 @@ Vạch đứt giữa đường trượt từ chân trời về phía xe khi RPM 
 Tốc độ hiệu ứng tăng liên tục theo RPM: `0,1 + min(RPM, 3000) × 0,01`
 khoảng vạch mỗi giây. RPM bằng 0 hoặc 021 quá hạn 350 ms làm vạch đứng yên
 tại vị trí hiện tại. Đổi RPM không đặt lại pha chuyển động. Bảy hình chữ nhật
-nhỏ chuyển động trong Qt Quick; nền đường Canvas chỉ vẽ lúc khởi tạo/đổi kích thước.
+nhỏ chuyển động trong Qt Quick với nhịp 33 ms; nền đường Canvas chỉ vẽ lúc khởi tạo/đổi kích thước.
 
 Hai ảnh nền trong suốt nằm ở `images/warning-hazard.png` và
 `images/warning-front-proximity.png`, đã thêm vào tài nguyên và danh sách deploy.
@@ -80,8 +82,9 @@ mũi tên hai chiều, nét rõ ở kích thước icon nhỏ, nền trong suố
 ## Dải sáng trên bốn đồng hồ
 
 Speed/RPM và hai cung xăng/nhiệt độ dùng vùng vành khăn có độ rộng, thay cho
-nét stroke tròn mảnh. `qml/Vung_sang_cung.qml` đóng vùng bằng hai cung ngược
-chiều và tô [RadialGradient của Qt Quick Shapes](https://doc.qt.io/qt-6/qml-qtquick-shapes-radialgradient.html):
+nét stroke tròn mảnh. `qml/Vung_sang_cung.qml` dùng
+[ShaderEffect của Qt 5.15](https://doc.qt.io/archives/qt-5.15/qml-qtquick-shadereffect.html)
+để tính hình cung và chuyển màu trên GPU, thay cho việc dựng lại path bằng CPU:
 xanh đậm mờ ở phía tâm, xanh sáng ở mép ngoài. Một vệt hướng tâm hẹp đánh dấu
 đầu quét. Ở bố cục 1024 × 600, dải chính rộng khoảng 22 px, dải phụ khoảng 11 px.
 Vạch chia và chữ nằm trên lớp sáng; Canvas mặt số vẫn được giữ tĩnh.
@@ -93,9 +96,55 @@ Xăng có vùng đỏ 0–15% phía E, nhiệt độ có vùng đỏ 88–100 °
 Thang đo, bộ lọc và cách giải mã CAN giữ nguyên. Không có ảnh mới hoặc thư viện
 hiệu ứng blur cần cài thêm cho thay đổi này.
 
+## Buffer CAN và tải CPU
+
+Luồng xử lý: SocketCAN → thread nhận/decoder/trung vị/timeout → buffer snapshot
+mới nhất → GUI mỗi 33 ms → Qt Quick render thread → OpenGL ES/GPU.
+
+Buffer `CanSnapshotBuffer` chỉ giữ một bản sao trạng thái và số phiên bản. Dữ liệu
+mới thay bản cũ; không có queue không giới hạn hay queued signal cho từng frame.
+GUI bỏ qua bản không đổi và chỉ phát notifier khi thuộc tính hiển thị thay đổi.
+Các mẫu thô vẫn đi qua bộ lọc trung vị trong thread nhận trước khi ghi snapshot;
+GUI không lọc lần hai. Toàn bộ snapshot được gán trước notifier đầu tiên.
+Hai nguồn phanh 010/011 được OR sau khi gán cả hai để tránh nháy nhả phanh khi
+đổi nguồn. Đây là buffer trạng thái hiển thị, không phải bộ ghi lịch sử sự kiện.
+
+Timeout vẫn tính trong thread nhận ngay cả khi GUI bận. GUI sẽ nhận trạng thái
+hết hạn ở lượt cập nhật tiếp theo. Độ trễ thêm do nhịp publish thường 0–33 ms;
+Qt có thể trễ hơn nếu hệ điều hành/driver quá tải. Khi tắt ứng dụng, thread nhận
+thoát và được join trước khi buffer bị hủy. QML chỉ đọc model thuộc GUI thread.
+
+EGLFS mặc định dùng `QSG_RENDER_LOOP=threaded` và swap interval 1 (vsync).
+Biến `QSG_RENDER_LOOP` được đặt rõ vẫn được tôn trọng. Nhịp publish/đường 30 Hz
+không phải giới hạn FPS toàn cục: hiệu ứng opacity có thể còn chạy theo vsync.
+Canvas chữ/vạch chia/nền vẫn vẽ tĩnh bằng CPU rồi được Qt giữ lại; vùng cung sáng
+động dùng shader. CPU vẫn cần cho CAN, JavaScript và xử lý giao diện.
+
+Ứng dụng log `GL_VENDOR`, `GL_RENDERER`, `GL_VERSION` từ context render thật.
+Trên Pi cần renderer GPU phù hợp, ví dụ V3D/VC4. Nếu EGLFS dùng llvmpipe,
+softpipe, SwiftShader hoặc renderer CPU khác, ứng dụng báo lỗi và thoát thay vì
+âm thầm chạy đầy các lõi CPU. Cờ OpenGL không tự biến renderer CPU thành GPU;
+cần bộ Mesa/KMS/EGLFS đúng trên Pi. `ECU_ALLOW_SOFTWARE_GL=1` chỉ dành cho chẩn đoán.
+Commit tham chiếu `8608325` chỉ thay file kiểm thử, không thay cấu hình render.
+
 ## Chạy trên Raspberry Pi
 
 Build lại `BasicApp.pro` bằng Qt 5.15 kit của Pi sau khi cập nhật mã nguồn.
+Chạy lại qmake, build và deploy executable; các thay đổi QML được đóng trong qrc.
+
+Để kiểm tra renderer (tắt bản ứng dụng đang chạy trước khi mở bản này):
+
+```sh
+env -u LIBGL_ALWAYS_SOFTWARE -u QT_QUICK_BACKEND -u QSG_RENDER_LOOP \
+  QSG_INFO=1 QT_LOGGING_RULES='qt.scenegraph.general=true' \
+  /home/ras/BasicApp/bin/BasicApp -platform eglfs
+```
+
+Đối chiếu dòng `Dashboard GL_RENDERER` và log render loop. Không đặt
+`MESA_LOADER_DRIVER_OVERRIDE` tùy tiện: tên driver phụ thuộc phần cứng/bộ Mesa.
+Đo tải ứng dụng khi có RPM/cảnh báo bằng `top -H -p $(pgrep -n -x BasicApp)`.
+Chưa có số đo CPU/FPS trên Pi cho bản sửa này; kiểm thử host không thay thế đo
+trên GPU Pi. Cấu hình IRQ affinity của hệ thống không bị thay đổi bởi ứng dụng.
 
 ```sh
 sudo ip link set can0 down
@@ -138,3 +187,19 @@ g++ -std=c++11 -fPIC $(pkg-config --cflags Qt5Core) \
   -o /tmp/kiem_thu_cluster $(pkg-config --libs Qt5Core)
 /tmp/kiem_thu_cluster
 ```
+
+Kiểm thử buffer bằng Qt Core thật: một producer ghi 100.000 snapshot trong khi
+consumer đọc; kiểm tra bản sao nhất quán, bản mới nhất thắng khi GUI chậm và
+không phát lại hàng đợi cũ. Chạy từ thư mục `BasicApp` trên Linux:
+
+```sh
+g++ -std=c++11 -fPIC -pthread $(pkg-config --cflags Qt5Core) \
+  tests/kiem_thu_bo_dem_can.cpp -o /tmp/kiem_thu_buffer \
+  $(pkg-config --libs Qt5Core)
+/tmp/kiem_thu_buffer
+```
+
+Kiểm thử model/snapshot và buffer đã chạy với Qt Core 5.15.2 thật trên host;
+shader đã compile/link và kiểm tra pixel qua OpenGL. Các kiểm thử này chưa phải
+đo hiệu năng hay kiểm thử SocketCAN trên Pi. Model/snapshot giữ đầy đủ các kiểm
+tra ngưỡng và giao thức trước đây.

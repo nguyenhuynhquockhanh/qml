@@ -1,5 +1,8 @@
 #include "nguon_du_lieu_can.h"
 #include "du_lieu_cum_dong_ho.h"
+#include "bo_dem_can.h"
+#include "giai_ma_can.h"
+#include <QSocketNotifier>
 
 #include <QDebug>
 #include <cerrno>
@@ -18,21 +21,52 @@ constexpr int staleFuelCoolantMs = 2500;
 constexpr canid_t standardDataFrameMask = CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG;
 }
 
-CanTelemetrySource::CanTelemetrySource(
-        EcuDataModel *model, const QString &interfaceName, QObject *parent)
-    : QObject(parent), m_model(model), m_interfaceName(interfaceName),
-      m_decoder(model)
+class CanTelemetryWorker final : public QObject
 {
+public:
+    CanTelemetryWorker(CanSnapshotBuffer *buffer, const QString &interfaceName);
+    ~CanTelemetryWorker() override;
+    void start();
+private:
+    void connectSocket();
+    void readAvailable();
+    void disconnectSocket(const QString &reason);
+    void publish() { m_buffer->store(m_model->snapshot()); }
+    EcuDataModel m_receiveModel;
+    EcuDataModel *m_model;
+    CanSnapshotBuffer *m_buffer;
+    QString m_interfaceName;
+    CanTelemetryDecoder m_decoder;
+    int m_fd = -1;
+    QSocketNotifier *m_notifier = nullptr;
+    QTimer m_reconnectTimer;
+    QTimer m_adasBrakeStaleTimer, m_ecmBrakeStaleTimer;
+    QTimer m_motionStaleTimer, m_blindStaleTimer, m_turnStaleTimer;
+    QTimer m_modeStaleTimer, m_statusStaleTimer;
+    QTimer m_fuelStaleTimer, m_coolantStaleTimer;
+    QString m_lastError;
+};
+
+CanTelemetryWorker::CanTelemetryWorker(
+        CanSnapshotBuffer *buffer, const QString &interfaceName)
+    : m_receiveModel(this), m_model(&m_receiveModel), m_buffer(buffer),
+      m_interfaceName(interfaceName), m_decoder(m_model)
+{
+    m_reconnectTimer.setParent(this);
     m_reconnectTimer.setInterval(reconnectMs);
     connect(&m_reconnectTimer, &QTimer::timeout,
-            this, &CanTelemetrySource::connectSocket);
+            this, &CanTelemetryWorker::connectSocket);
 
     const auto configureStaleTimer = [this](QTimer &timer, int intervalMs,
                                             void (EcuDataModel::*clear)()) {
+        timer.setParent(this);
         timer.setSingleShot(true);
         timer.setTimerType(Qt::PreciseTimer);
         timer.setInterval(intervalMs);
-        connect(&timer, &QTimer::timeout, m_model, clear);
+        connect(&timer, &QTimer::timeout, this, [this, clear] {
+            (m_model->*clear)();
+            publish();
+        });
     };
     configureStaleTimer(m_adasBrakeStaleTimer, staleBrakeMs, &EcuDataModel::clearAdasBrake);
     configureStaleTimer(m_ecmBrakeStaleTimer, staleBrakeMs, &EcuDataModel::clearEcmBrake);
@@ -45,19 +79,19 @@ CanTelemetrySource::CanTelemetrySource(
     configureStaleTimer(m_coolantStaleTimer, staleFuelCoolantMs, &EcuDataModel::clearCoolant);
 }
 
-CanTelemetrySource::~CanTelemetrySource()
+CanTelemetryWorker::~CanTelemetryWorker()
 {
     if (m_fd >= 0)
         ::close(m_fd);
 }
 
-void CanTelemetrySource::start()
+void CanTelemetryWorker::start()
 {
     connectSocket();
     m_reconnectTimer.start();
 }
 
-void CanTelemetrySource::connectSocket()
+void CanTelemetryWorker::connectSocket()
 {
     if (m_fd >= 0)
         return;
@@ -122,7 +156,7 @@ void CanTelemetrySource::connectSocket()
         m_lastError.clear();
         m_notifier = new QSocketNotifier(fd, QSocketNotifier::Read, this);
         connect(m_notifier, &QSocketNotifier::activated,
-                this, &CanTelemetrySource::readAvailable);
+                this, &CanTelemetryWorker::readAvailable);
         qInfo() << "CAN socket bound:" << m_interfaceName;
         return;
     }
@@ -135,13 +169,14 @@ void CanTelemetrySource::connectSocket()
     }
 }
 
-void CanTelemetrySource::readAvailable()
+void CanTelemetryWorker::readAvailable()
 {
     for (int i = 0; i < 32; ++i) {
         can_frame frame = {};
         const ssize_t count = ::read(m_fd, &frame, sizeof(frame));
         if (count == ssize_t(sizeof(frame))) {
-            switch (m_decoder.applyFrame(frame)) {
+            const auto kind = m_decoder.applyFrame(frame);
+            switch (kind) {
             case CanTelemetryDecoder::Motion:
                 m_motionStaleTimer.start();
                 break;
@@ -176,6 +211,7 @@ void CanTelemetrySource::readAvailable()
             case CanTelemetryDecoder::Ignored:
                 break;
             }
+            if (kind != CanTelemetryDecoder::Ignored) publish();
             continue;
         }
         if (count < 0 && errno == EINTR)
@@ -192,7 +228,7 @@ void CanTelemetrySource::readAvailable()
     }
 }
 
-void CanTelemetrySource::disconnectSocket(const QString &reason)
+void CanTelemetryWorker::disconnectSocket(const QString &reason)
 {
     qWarning() << "CAN telemetry disconnected:" << m_interfaceName << reason;
     m_notifier->setEnabled(false);
@@ -210,4 +246,37 @@ void CanTelemetrySource::disconnectSocket(const QString &reason)
     m_fuelStaleTimer.stop();
     m_coolantStaleTimer.stop();
     m_model->clear();
+    publish();
+}
+
+CanTelemetrySource::CanTelemetrySource(
+        EcuDataModel *model, const QString &interfaceName, QObject *parent)
+    : QObject(parent), m_model(model), m_interfaceName(interfaceName),
+      m_buffer(new CanSnapshotBuffer)
+{
+    m_receiveThread.setObjectName(QStringLiteral("CAN receive"));
+    m_displayTimer.setInterval(33);
+    m_displayTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_displayTimer, &QTimer::timeout, this, [this] {
+        EcuDataSnapshot state;
+        if (m_buffer->take(state, m_displayRevision)) m_model->applySnapshot(state);
+    });
+}
+
+CanTelemetrySource::~CanTelemetrySource()
+{
+    m_displayTimer.stop();
+    m_receiveThread.quit();
+    m_receiveThread.wait(); // Buffer outlives the receiver.
+}
+
+void CanTelemetrySource::start()
+{
+    if (m_receiveThread.isRunning()) return;
+    auto *worker = new CanTelemetryWorker(m_buffer.get(), m_interfaceName);
+    worker->moveToThread(&m_receiveThread);
+    connect(&m_receiveThread, &QThread::started, worker, [worker] { worker->start(); });
+    connect(&m_receiveThread, &QThread::finished, worker, &QObject::deleteLater);
+    m_receiveThread.start();
+    m_displayTimer.start();
 }

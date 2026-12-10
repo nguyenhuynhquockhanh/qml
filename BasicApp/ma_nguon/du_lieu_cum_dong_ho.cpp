@@ -4,6 +4,52 @@
 
 EcuDataModel::EcuDataModel(QObject *parent) : QObject(parent) {}
 
+EcuDataSnapshot EcuDataModel::snapshot() const
+{
+    EcuDataSnapshot s;
+    s.speed = m_speed; s.rpm = m_rpm; s.motionValid = m_motionValid;
+    s.requestedModes = m_requestedModes;
+    s.cc = m_cc; s.acc = m_acc; s.aeb = m_aeb; s.reason = m_reason;
+    s.adasBrake = m_adasBrake; s.ecmBrake = m_ecmBrake;
+    s.blindLeft = m_blindLeft; s.blindRight = m_blindRight;
+    s.frontWarning = m_frontWarning;
+    s.turnLeft = m_turnLeft; s.turnRight = m_turnRight; s.hazard = m_hazard;
+    s.fuelPercent = m_fuelPercent; s.fuelValid = m_fuelValid;
+    s.coolantC = m_coolantC; s.coolantValid = m_coolantValid;
+    return s;
+}
+
+void EcuDataModel::applySnapshot(const EcuDataSnapshot &s)
+{
+    // The receive-side model has already filtered every accepted sample.
+    // Do not feed the GUI snapshot through Median3 a second time.
+    const EcuDataSnapshot old = snapshot();
+    m_speed = s.speed; m_rpm = s.rpm; m_motionValid = s.motionValid;
+    m_requestedModes = s.requestedModes;
+    m_cc = s.cc; m_acc = s.acc; m_aeb = s.aeb; m_reason = s.reason;
+    m_adasBrake = s.adasBrake; m_ecmBrake = s.ecmBrake;
+    m_blindLeft = s.blindLeft; m_blindRight = s.blindRight;
+    m_frontWarning = s.frontWarning;
+    m_turnLeft = s.turnLeft; m_turnRight = s.turnRight; m_hazard = s.hazard;
+    m_fuelPercent = s.fuelPercent; m_fuelValid = s.fuelValid;
+    m_coolantC = s.coolantC; m_coolantValid = s.coolantValid;
+    // Assign the complete snapshot before any QML observer can read it.
+    if (old.speed != s.speed) emit speedChanged();
+    if (old.rpm != s.rpm) emit rpmChanged();
+    if (old.motionValid != s.motionValid) emit motionValidChanged();
+    if (old.requestedModes != s.requestedModes) emit requestedModesChanged();
+    if (old.cc != s.cc || old.acc != s.acc || old.aeb != s.aeb || old.reason != s.reason)
+        emit adasChanged();
+    if ((old.adasBrake || old.ecmBrake) != braking()) emit brakingChanged();
+    if (old.blindLeft != s.blindLeft) emit blindLeftChanged();
+    if (old.blindRight != s.blindRight) emit blindRightChanged();
+    if (old.frontWarning != s.frontWarning) emit frontWarningChanged();
+    if (old.turnLeft != s.turnLeft || old.turnRight != s.turnRight || old.hazard != s.hazard)
+        emit turnSignalsChanged();
+    if (old.fuelPercent != s.fuelPercent || old.fuelValid != s.fuelValid) emit fuelChanged();
+    if (old.coolantC != s.coolantC || old.coolantValid != s.coolantValid) emit coolantChanged();
+}
+
 int EcuDataModel::Median3::push(int value)
 {
     if (!initialized) {

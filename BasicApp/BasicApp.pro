@@ -25,6 +25,7 @@ HEADERS += \
         ma_nguon/cau_hinh_do_hoa.h \
         ma_nguon/nha_cung_cap_anh.h \
         ma_nguon/du_lieu_cum_dong_ho.h \
+        ma_nguon/bo_dem_can.h \
         ma_nguon/giai_ma_can.h \
         ma_nguon/nguon_du_lieu_can.h
 

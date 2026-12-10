@@ -196,6 +196,86 @@ int main(int argc, char *argv[])
     CHECK(!model.fuelValid() && !model.coolantValid());
     CHECK(model.ccState() == -1 && model.accState() == -1 && model.aebState() == -1);
 
+    // The receive-side model filters every sample. Publishing the latest snapshot
+    // must not run those filtered values through another median on the GUI side.
+    EcuDataModel incoming, displayed;
+    incoming.setMotion(0, 0);
+    incoming.setFuelCoolant(10, true, 1, true);
+    displayed.applySnapshot(incoming.snapshot());
+    CHECK(displayed.motionValid() && displayed.speed() == 0 && displayed.rpm() == 0);
+    CHECK(displayed.fuelPercent() == 10 && displayed.coolantC() == 1);
+    incoming.setMotion(100, 200);
+    incoming.setFuelCoolant(80, true, 90, true);
+    displayed.applySnapshot(incoming.snapshot());
+    CHECK(displayed.speed() == 0 && displayed.rpm() == 0); // one noisy input
+    CHECK(displayed.fuelPercent() == 10 && displayed.coolantC() == 1);
+    incoming.setMotion(100, 200);
+    incoming.setFuelCoolant(80, true, 90, true);
+    incoming.setRequestedModes(5);
+    incoming.setAdasStatus(0, 7, 1, 0);
+    incoming.setBlindWarnings(true, false, true);
+    incoming.setTurnSignals(true, true, true);
+    incoming.setAdasBrake(true);
+
+#if defined(QT_VERSION)
+    bool coherentMotionSignal = false;
+    QObject::connect(&displayed, &EcuDataModel::speedChanged, [&] {
+        // All fields of a snapshot must be installed before the first notifier.
+        coherentMotionSignal = displayed.speed() == 100 && displayed.rpm() == 200
+                && displayed.fuelPercent() == 80 && displayed.coolantC() == 90
+                && displayed.braking() && displayed.hazard()
+                && displayed.frontWarning() && displayed.requestedModes() == 5
+                && displayed.accState() == 7;
+    });
+#endif
+    const EcuDataSnapshot latest = incoming.snapshot();
+    displayed.applySnapshot(latest);
+    CHECK(displayed.speed() == 100 && displayed.rpm() == 200);
+    CHECK(displayed.fuelPercent() == 80 && displayed.coolantC() == 90);
+    CHECK(displayed.braking() && displayed.blindLeft() && displayed.frontWarning());
+    CHECK(displayed.hazard() && displayed.turnLeft() && displayed.turnRight());
+    CHECK(displayed.requestedModes() == 5 && displayed.accState() == 7);
+#if defined(QT_VERSION)
+    CHECK(coherentMotionSignal);
+    int brakeChanges = 0;
+    QObject::connect(&displayed, &EcuDataModel::brakingChanged, [&] { ++brakeChanges; });
+#endif
+    // Switching ownership ADAS -> ECM within a batch must not briefly release brake.
+    incoming.clearAdasBrake();
+    incoming.setEcmBrake(true);
+    displayed.applySnapshot(incoming.snapshot());
+    CHECK(displayed.braking());
+#if defined(QT_VERSION)
+    CHECK(brakeChanges == 0);
+#endif
+    incoming.clearEcmBrake();
+    displayed.applySnapshot(incoming.snapshot());
+    CHECK(!displayed.braking());
+#if defined(QT_VERSION)
+    CHECK(brakeChanges == 1);
+#endif
+    // Re-publishing a stable latest value must not emit duplicate notifications.
+    displayed.applySnapshot(incoming.snapshot());
+#if defined(QT_VERSION)
+    CHECK(brakeChanges == 1);
+#endif
+    // Invalid 070 bytes preserve the other channel. Expiry then travels in the
+    // snapshot independently, preserving the last value but hiding its gauge.
+    incoming.setFuelCoolant(255, false, 90, true);
+    displayed.applySnapshot(incoming.snapshot());
+    CHECK(displayed.fuelValid() && displayed.fuelPercent() == 80);
+    CHECK(displayed.coolantValid() && displayed.coolantC() == 90);
+    incoming.clearFuel();
+    displayed.applySnapshot(incoming.snapshot());
+    CHECK(!displayed.fuelValid() && displayed.fuelPercent() == 80);
+    CHECK(displayed.coolantValid() && displayed.coolantC() == 90);
+    incoming.clear();
+    displayed.applySnapshot(incoming.snapshot());
+    CHECK(!displayed.motionValid() && displayed.speed() == 0 && displayed.rpm() == 0);
+    CHECK(!displayed.fuelValid() && !displayed.coolantValid());
+    CHECK(!displayed.braking() && !displayed.hazard() && !displayed.frontWarning());
+    CHECK(displayed.requestedModes() == -1 && displayed.accState() == -1);
+
     qInfo() << "Cluster CAN protocol tests passed";
     return 0;
 }

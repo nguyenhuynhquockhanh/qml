@@ -1,43 +1,27 @@
 #pragma once
 
-#include "giai_ma_can.h"
-
 #include <QObject>
-#include <QSocketNotifier>
+#include <QThread>
 #include <QTimer>
+#include <memory>
 
 class EcuDataModel;
+class CanSnapshotBuffer;
 
-// Nhan frame CAN tu Linux SocketCAN, khong tao thread hay poll CPU.
+// GUI publisher. Socket, decoder and stale timers live in the receive thread.
 class CanTelemetrySource : public QObject
 {
     Q_OBJECT
-
 public:
     CanTelemetrySource(EcuDataModel *model, const QString &interfaceName,
                        QObject *parent = nullptr);
     ~CanTelemetrySource() override;
     void start();
-
 private:
-    void connectSocket();
-    void readAvailable();
-    void disconnectSocket(const QString &reason);
-
     EcuDataModel *m_model;
     QString m_interfaceName;
-    CanTelemetryDecoder m_decoder;
-    int m_fd = -1;
-    QSocketNotifier *m_notifier = nullptr;
-    QTimer m_reconnectTimer;
-    QTimer m_motionStaleTimer;
-    QTimer m_adasBrakeStaleTimer;
-    QTimer m_ecmBrakeStaleTimer;
-    QTimer m_blindStaleTimer;
-    QTimer m_turnStaleTimer;
-    QTimer m_modeStaleTimer;
-    QTimer m_statusStaleTimer;
-    QTimer m_fuelStaleTimer;
-    QTimer m_coolantStaleTimer;
-    QString m_lastError;
+    std::unique_ptr<CanSnapshotBuffer> m_buffer;
+    QThread m_receiveThread;
+    QTimer m_displayTimer;
+    quint64 m_displayRevision = 0;
 };

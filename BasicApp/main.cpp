@@ -2,6 +2,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickWindow>
 
 #include "ma_nguon/cau_hinh_do_hoa.h"
 #include "ma_nguon/du_lieu_cum_dong_ho.h"
@@ -48,6 +49,11 @@ int main(int argc, char *argv[])
     }
 
     const QUrl url(QStringLiteral("qrc:/main.qml"));
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
+                     &app, [eglfs](QObject *obj, const QUrl &) {
+        if (auto *window = qobject_cast<QQuickWindow *>(obj))
+            attachGpuDiagnostics(window, eglfs);
+    });
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
                      &app, [url](QObject *obj, const QUrl &objUrl) {
         if (!obj && url == objUrl)

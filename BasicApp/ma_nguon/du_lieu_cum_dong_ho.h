@@ -2,6 +2,19 @@
 
 #include <QObject>
 
+// Value-only copy crossing the CAN/GUI boundary. No QObject is shared.
+struct EcuDataSnapshot
+{
+    int speed = 0, rpm = 0;
+    bool motionValid = false;
+    int requestedModes = -1, cc = -1, acc = -1, aeb = -1, reason = -1;
+    bool adasBrake = false, ecmBrake = false;
+    bool blindLeft = false, blindRight = false, frontWarning = false;
+    bool turnLeft = false, turnRight = false, hazard = false;
+    int fuelPercent = 0, coolantC = 0;
+    bool fuelValid = false, coolantValid = false;
+};
+
 // Giao dien doc du lieu da giai ma; transport CAN nam ngoai QML.
 class EcuDataModel : public QObject
 {
@@ -28,6 +41,8 @@ class EcuDataModel : public QObject
 
 public:
     explicit EcuDataModel(QObject *parent = nullptr);
+    EcuDataSnapshot snapshot() const;
+    void applySnapshot(const EcuDataSnapshot &state);
 
     int speed() const { return m_speed; }
     int rpm() const { return m_rpm; }
