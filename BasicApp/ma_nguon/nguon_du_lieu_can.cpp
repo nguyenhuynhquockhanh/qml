@@ -5,9 +5,12 @@
 #include <QSocketNotifier>
 
 #include <QDebug>
+#include <QElapsedTimer>
+#include <array>
 #include <cerrno>
 #include <cstring>
 #include <linux/can/raw.h>
+#include <linux/can/error.h>
 #include <net/if.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
@@ -15,6 +18,8 @@
 
 namespace {
 constexpr int reconnectMs = 2000;
+constexpr int receiveCheckMs = 100;
+constexpr int silentSocketMs = 2000;
 constexpr int staleBrakeMs = 250;
 constexpr int staleFastTelemetryMs = 350;
 constexpr int staleFuelCoolantMs = 2500;
@@ -23,6 +28,7 @@ constexpr canid_t standardDataFrameMask = CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_
 
 class CanTelemetryWorker final : public QObject
 {
+    friend class CanTelemetryWorkerTest;
 public:
     CanTelemetryWorker(CanSnapshotBuffer *buffer, const QString &interfaceName);
     ~CanTelemetryWorker() override;
@@ -31,6 +37,9 @@ private:
     void connectSocket();
     void readAvailable();
     void disconnectSocket(const QString &reason);
+    void logTimeout(canid_t id, const char *group, int limitMs);
+    void recordFrame(const can_frame &frame, bool accepted);
+    void serviceReceive();
     void publish() { m_buffer->store(m_model->snapshot()); }
     EcuDataModel m_receiveModel;
     EcuDataModel *m_model;
@@ -39,12 +48,23 @@ private:
     CanTelemetryDecoder m_decoder;
     int m_fd = -1;
     QSocketNotifier *m_notifier = nullptr;
-    QTimer m_reconnectTimer;
+    QTimer m_reconnectTimer, m_receiveWatchdog;
     QTimer m_adasBrakeStaleTimer, m_ecmBrakeStaleTimer;
     QTimer m_motionStaleTimer, m_blindStaleTimer, m_turnStaleTimer;
     QTimer m_modeStaleTimer, m_statusStaleTimer;
     QTimer m_fuelStaleTimer, m_coolantStaleTimer;
     QString m_lastError;
+    struct RecentFrame {
+        canid_t id = 0;
+        qint64 receivedAt = -1, acceptedAt = -1;
+        quint64 received = 0, rejected = 0;
+        can_frame frame = {};
+    };
+    std::array<RecentFrame, 8> m_recent;
+    QElapsedTimer m_receiveClock;
+    qint64 m_lastDataAt = -1, m_boundAt = -1, m_lastErrorLogAt = -1000;
+    qint64 m_lastFallbackLogAt = -1000;
+    quint64 m_errorFrames = 0, m_dataFrames = 0;
 };
 
 CanTelemetryWorker::CanTelemetryWorker(
@@ -52,31 +72,113 @@ CanTelemetryWorker::CanTelemetryWorker(
     : m_receiveModel(this), m_model(&m_receiveModel), m_buffer(buffer),
       m_interfaceName(interfaceName), m_decoder(m_model)
 {
+    const canid_t ids[] = {0x010, 0x011, 0x021, 0x030, 0x050, 0x051, 0x060, 0x070};
+    for (std::size_t i = 0; i < m_recent.size(); ++i)
+        m_recent[i].id = ids[i];
     m_reconnectTimer.setParent(this);
     m_reconnectTimer.setInterval(reconnectMs);
     connect(&m_reconnectTimer, &QTimer::timeout,
             this, &CanTelemetryWorker::connectSocket);
+    m_receiveWatchdog.setParent(this);
+    m_receiveWatchdog.setInterval(receiveCheckMs);
+    m_receiveWatchdog.setTimerType(Qt::PreciseTimer);
+    connect(&m_receiveWatchdog, &QTimer::timeout,
+            this, &CanTelemetryWorker::serviceReceive);
 
     const auto configureStaleTimer = [this](QTimer &timer, int intervalMs,
-                                            void (EcuDataModel::*clear)()) {
+                                            void (EcuDataModel::*clear)(),
+                                            canid_t id, const char *group) {
         timer.setParent(this);
         timer.setSingleShot(true);
         timer.setTimerType(Qt::PreciseTimer);
         timer.setInterval(intervalMs);
-        connect(&timer, &QTimer::timeout, this, [this, clear] {
+        connect(&timer, &QTimer::timeout, this, [this, clear, id, group, intervalMs] {
+            logTimeout(id, group, intervalMs);
             (m_model->*clear)();
             publish();
         });
     };
-    configureStaleTimer(m_adasBrakeStaleTimer, staleBrakeMs, &EcuDataModel::clearAdasBrake);
-    configureStaleTimer(m_ecmBrakeStaleTimer, staleBrakeMs, &EcuDataModel::clearEcmBrake);
-    configureStaleTimer(m_motionStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearMotion);
-    configureStaleTimer(m_blindStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearBlindSpots);
-    configureStaleTimer(m_turnStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearTurnSignals);
-    configureStaleTimer(m_modeStaleTimer, 500, &EcuDataModel::clearRequestedModes);
-    configureStaleTimer(m_statusStaleTimer, 500, &EcuDataModel::clearAdasStatus);
-    configureStaleTimer(m_fuelStaleTimer, staleFuelCoolantMs, &EcuDataModel::clearFuel);
-    configureStaleTimer(m_coolantStaleTimer, staleFuelCoolantMs, &EcuDataModel::clearCoolant);
+    configureStaleTimer(m_adasBrakeStaleTimer, staleBrakeMs, &EcuDataModel::clearAdasBrake, 0x010, "ADAS brake");
+    configureStaleTimer(m_ecmBrakeStaleTimer, staleBrakeMs, &EcuDataModel::clearEcmBrake, 0x011, "ECM brake");
+    configureStaleTimer(m_motionStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearMotion, 0x021, "speed/RPM");
+    configureStaleTimer(m_blindStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearBlindSpots, 0x030, "proximity");
+    configureStaleTimer(m_turnStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearTurnSignals, 0x060, "turn signals");
+    configureStaleTimer(m_modeStaleTimer, 500, &EcuDataModel::clearRequestedModes, 0x050, "mode request");
+    configureStaleTimer(m_statusStaleTimer, 500, &EcuDataModel::clearAdasStatus, 0x051, "ADAS status");
+    configureStaleTimer(m_fuelStaleTimer, staleFuelCoolantMs, &EcuDataModel::clearFuel, 0x070, "fuel");
+    configureStaleTimer(m_coolantStaleTimer, staleFuelCoolantMs, &EcuDataModel::clearCoolant, 0x070, "coolant");
+}
+
+void CanTelemetryWorker::recordFrame(const can_frame &frame, bool accepted)
+{
+    const qint64 now = m_receiveClock.elapsed();
+    m_lastDataAt = now;
+    ++m_dataFrames;
+    for (auto &recent : m_recent) {
+        if (recent.id != frame.can_id)
+            continue;
+        recent.receivedAt = now;
+        recent.frame = frame;
+        ++recent.received;
+        if (accepted)
+            recent.acceptedAt = now;
+        else
+            ++recent.rejected;
+        break;
+    }
+}
+
+void CanTelemetryWorker::serviceReceive()
+{
+    if (m_fd < 0)
+        return;
+    const qint64 now = m_receiveClock.elapsed();
+    const qint64 reference = qMax(m_boundAt, m_lastDataAt);
+    const qint64 gap = now - reference;
+    if (gap < receiveCheckMs)
+        return;
+
+    // Doc nonblocking du phong neu Qt khong bao readable. Gioi han 32 frame/lan
+    // nhu duong notifier; khong busy-loop va khong phat frame len CAN.
+    const quint64 previous = m_dataFrames;
+    readAvailable();
+    if (m_fd < 0)
+        return;
+    if (m_dataFrames != previous) {
+        if (gap >= 200 && now - m_lastFallbackLogAt >= 1000) {
+            m_lastFallbackLogAt = now;
+            qWarning() << "CAN backup read recovered queued data:" << m_interfaceName
+                       << "gap_ms=" << gap << "frames=" << m_dataFrames - previous;
+        }
+        return;
+    }
+    if (gap >= silentSocketMs) {
+        // Socket van bind khong co nghia la dang nhan. Chi mo lai socket doc,
+        // khong down/up can0 va khong thay doi listen-only/bitrate.
+        disconnectSocket(QStringLiteral("no subscribed CAN data for %1 ms; reopening receive socket").arg(gap));
+        connectSocket();
+    }
+}
+
+void CanTelemetryWorker::logTimeout(canid_t id, const char *group, int limitMs)
+{
+    const qint64 now = m_receiveClock.elapsed();
+    for (const auto &recent : m_recent) {
+        if (recent.id != id)
+            continue;
+        const QByteArray payload(reinterpret_cast<const char *>(recent.frame.data),
+                                 qMin(int(recent.frame.can_dlc), CAN_MAX_DLEN));
+        // Mot log cho moi lan het han. Khong log theo tung frame CAN.
+        qWarning().noquote() << "CAN data expired:" << group
+            << "id=" + QString::number(id, 16).rightJustified(3, '0')
+            << "limit_ms=" << limitMs
+            << "last_rx_ms_ago=" << (recent.receivedAt < 0 ? -1 : now - recent.receivedAt)
+            << "last_accepted_frame_ms_ago=" << (recent.acceptedAt < 0 ? -1 : now - recent.acceptedAt)
+            << "last_subscribed_data_ms_ago=" << (m_lastDataAt < 0 ? -1 : now - m_lastDataAt)
+            << "received=" << recent.received << "rejected=" << recent.rejected
+            << "last_dlc=" << recent.frame.can_dlc << "last_payload=" << payload.toHex(' ');
+        return;
+    }
 }
 
 CanTelemetryWorker::~CanTelemetryWorker()
@@ -87,8 +189,12 @@ CanTelemetryWorker::~CanTelemetryWorker()
 
 void CanTelemetryWorker::start()
 {
+    m_receiveClock.start();
     connectSocket();
     m_reconnectTimer.start();
+    m_receiveWatchdog.start();
+    qInfo() << "CAN receive recovery enabled: backup check" << receiveCheckMs
+            << "ms; silent socket reopen" << silentSocketMs << "ms";
 }
 
 void CanTelemetryWorker::connectSocket()
@@ -145,6 +251,11 @@ void CanTelemetryWorker::connectSocket()
         { 0x060, standardDataFrameMask },
         { 0x070, standardDataFrameMask }
     };
+    // Chi dang ky nhan thong bao loi tu driver, khong gui ACK/frame hay doi mode.
+    const can_err_mask_t errorMask = CAN_ERR_MASK;
+    if (::setsockopt(fd, SOL_CAN_RAW, CAN_RAW_ERR_FILTER, &errorMask,
+                     sizeof(errorMask)) < 0)
+        qWarning() << "Cannot subscribe to CAN error notifications:" << std::strerror(errno);
     sockaddr_can address = {};
     address.can_family = AF_CAN;
     address.can_ifindex = int(index);
@@ -153,6 +264,7 @@ void CanTelemetryWorker::connectSocket()
             && ::bind(fd, reinterpret_cast<sockaddr *>(&address),
                       sizeof(address)) == 0) {
         m_fd = fd;
+        m_boundAt = m_receiveClock.elapsed();
         m_lastError.clear();
         m_notifier = new QSocketNotifier(fd, QSocketNotifier::Read, this);
         connect(m_notifier, &QSocketNotifier::activated,
@@ -175,7 +287,23 @@ void CanTelemetryWorker::readAvailable()
         can_frame frame = {};
         const ssize_t count = ::read(m_fd, &frame, sizeof(frame));
         if (count == ssize_t(sizeof(frame))) {
+            if (frame.can_id & CAN_ERR_FLAG) {
+                ++m_errorFrames;
+                const qint64 now = m_receiveClock.elapsed();
+                if (now - m_lastErrorLogAt >= 1000) {
+                    m_lastErrorLogAt = now;
+                    qWarning().noquote() << "CAN controller error:" << m_interfaceName
+                        << "flags=0x" + QString::number(frame.can_id & CAN_ERR_MASK, 16)
+                        << "bus_off=" << bool(frame.can_id & CAN_ERR_BUSOFF)
+                        << "restarted=" << bool(frame.can_id & CAN_ERR_RESTARTED)
+                        << "error_frames=" << m_errorFrames
+                        << "data=" << QByteArray(reinterpret_cast<const char *>(frame.data),
+                                                 qMin(int(frame.can_dlc), CAN_MAX_DLEN)).toHex(' ');
+                }
+                continue;
+            }
             const auto kind = m_decoder.applyFrame(frame);
+            recordFrame(frame, kind != CanTelemetryDecoder::Ignored);
             switch (kind) {
             case CanTelemetryDecoder::Motion:
                 m_motionStaleTimer.start();

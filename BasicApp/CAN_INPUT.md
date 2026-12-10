@@ -138,7 +138,7 @@ softpipe, SwiftShader hoặc renderer CPU khác, ứng dụng báo lỗi và tho
 cần bộ Mesa/KMS/EGLFS đúng trên Pi. `ECU_ALLOW_SOFTWARE_GL=1` chỉ dành cho chẩn đoán.
 Commit tham chiếu `8608325` chỉ thay file kiểm thử, không thay cấu hình render.
 
-Bản mới in `Cluster build: native-gpu-v2` để nhận biết executable đã được deploy.
+Bản mới in `Cluster build: bundled-images-v4` để nhận biết executable đã được deploy.
 Các mốc `Startup GPU preflight complete`, `Startup QML loaded`,
 `Startup first frame swapped` có thời gian để định vị nếu khởi tạo bị kẹt.
 Log cũ chỉ tới `Animation Driver` chưa đủ xác nhận context GPU đã khởi tạo.
@@ -176,6 +176,84 @@ Nếu dùng dịch vụ `cau_hinh_can0.service` sẵn có, bật dịch vụ đ�
 cần có node CAN đang hoạt động khác để ACK frame từ node gửi.
 `ECU_CAN_INTERFACE` chọn interface khác khi cần test. Bộ nhận thử kết nối
 lại mỗi 2 giây khi chưa bind được hoặc khi socket báo mất kết nối.
+Watchdog trong thread nhan kiem tra moi 100 ms: neu khong co callback nhan
+trong it nhat 100 ms thi thu doc nonblocking toi da 32 frame tu socket.
+Neu ca doc du phong cung khong co du lieu trong 2 giay thi dong/mo lai
+socket doc. Co che nay khong down/up can0, khong doi bitrate/listen-only,
+khong phat frame. Khi nhan binh thuong moi 50 ms, watchdog khong can doc.
+
+## ADAS OFFLINE va dong ho hien dau —
+
+`ADAS OFFLINE` la trang thai Cluster khong co mau `051` hop le con hieu luc;
+khong phai thong diep khang dinh ECU ADAS da hong. Khong nhan mau hop le trong
+500 ms se xoa trang thai ADAS. Mat mau `021` hop le qua 350 ms se hien `—` tren
+hai dong ho; mat mau nhien lieu/nuoc lam mat trong `070` qua 2500 ms se an
+gia tri va tam chay. Mat socket se xoa cac nhom ngay. Khi co mau hop le tro
+lai, cac nhom tu phuc hoi; khong can khoi dong lai Cluster.
+
+Khi tat ca cung mat, can phan biet bus/node ngung phat, MCP2515/SPI/IRQ khong
+con nhan, socket disconnect, va frame van den nhung bi decoder tu choi.
+Listen-only khong dam bao khong co loi duong truyen; Pi cung khong the giup
+ACK hoac khoi dong lai CAN cua cac STM32 trong mode nay.
+
+Trace nguoi dung gui khi OFFLINE van co `021#094E` (90 RPM, 78 km/h),
+`051#0400000100000000` (AEB READY) va `070#001C3A0600404007` (0% xang,
+28 do C). Tat ca duoc decoder chap nhan trong test replay. Trace nay cho
+thay duong driver-to-candump van co du lieu tai thoi diem ghi; chua co bang
+chung ket luan nhieu hay mat toan bus. Ban cu chi reconnect khi socket tra
+loi, nen socket van mo nhung ngung thong bao/nhan co the de UI OFFLINE vo han.
+Doc du phong va reconnect khi im lang bo sung duong phuc hoi cho truong hop
+do. Can log Pi de xac dinh chinh xac diem dung tren thiet bi.
+
+Bo nhan ghi `CAN data expired` mot lan moi khi mot nhom het han, kem ID,
+gioi han, tuoi frame nhan/giai ma cuoi, tong received/rejected va DLC/payload
+cuoi. `last_subscribed_data_ms_ago` chi tinh 8 ID Cluster dang dang ky nhan,
+khong phai tat ca luu luong tren bus. Voi 070, frame co the duoc chap nhan
+mot phan (vi du nuoc lam mat hop le, nhien lieu FF), nen can xem ca payload.
+Thong bao `CAN controller error` chi in toi da mot lan/giay, kem flags,
+bus_off, restarted va dem error_frames do driver cung cap. Dang ky thong bao
+loi nay chi la nhan qua SocketCAN, khong thay doi listen-only va khong phat.
+`CAN backup read recovered queued data` cho biet doc du phong da lay duoc
+frame sau mot khoang trong; `reopening receive socket` cho biet da chu dong
+mo lai socket im lang. Nhanh phuc hoi nay khong sua duoc node phat bi treo
+hoac loi driver phan cung toan interface.
+Khong phai driver nao cung bao du moi loi, nen khong co log loi khong loai
+tru duoc su co phan cung.
+
+Ngay khi man hinh bi nhu hinh, chay tren Pi (giu Cluster dang chay):
+
+```sh
+ip -details -statistics link show can0
+timeout 15 candump -t a -e -d can0
+ip -details -statistics link show can0
+```
+
+`ERROR-ACTIVE` la ten trang thai CAN binh thuong, khong tu no chi ra loi.
+So sanh RX packets, dropped, overrun, bus-errors va trang thai truoc/sau.
+Neu candump cung ngung, loi nam truoc decoder/QML; can kiem tra bus, node
+phat va bo nhan Pi. Neu candump van co 021/051/070, doi chieu DLC/payload
+voi log timeout/rejected. Can giu lai log truoc va sau khi bam CC/ACC de
+tim quan he nhan qua; chi anh chup chua du ket luan la nhieu.
+
+Trong firmware CAN tham chieu 1888e1e, ECM dat `AutoBusOff = DISABLE`,
+con ADAS/BCM bat tu phuc hoi. Neu ECM that su roi vao bus-off thi co the
+ngung phat 021/070 den khi phuc hoi thu cong/reset. Day la mot huong can
+xac minh bang CAN ESR/TEC/REC tren ECM, chua phai nguyen nhan da do duoc
+tren mo hinh. Khong tu dong doi firmware motor dua tren anh chup Cluster.
+
+## Hieu chinh hai phia diem mu
+
+Giai ma 030 van theo giao thuc: cap byte 0/1, 2/3, 4/5 lan luot la
+trai, truoc, phai. Lop hien thi dao hai canh bao ben theo phan hoi mo hinh
+nguoi dung bi nguoc trai/phai; canh bao truoc va xi nhan khong bi dao.
+Co the ve dung thu tu byte giao thuc sau khi doi vi tri cam bien bang:
+
+```sh
+ECU_SWAP_BLIND_SIDES=0 /home/ras/BasicApp/bin/BasicApp -platform eglfs
+```
+
+Mac dinh ECU_SWAP_BLIND_SIDES khong dat (hoac khac 0) thi dao hai ben.
+Chi doi anh huong canh bao diem mu, khong thay doi du lieu phanh/CC/ACC.
 
 ## Frame mẫu để thử trên mô hình
 
@@ -214,6 +292,19 @@ g++ -std=c++11 -fPIC -pthread $(pkg-config --cflags Qt5Core) \
   tests/kiem_thu_bo_dem_can.cpp -o /tmp/kiem_thu_buffer \
   $(pkg-config --libs Qt5Core)
 /tmp/kiem_thu_buffer
+```
+
+Kiem thu timeout/recovery tren host, dung socketpair UNIX gia lap (khong
+phat frame CAN len phan cung):
+
+```sh
+moc ma_nguon/du_lieu_cum_dong_ho.h -o /tmp/moc_timeout_model.cpp
+moc ma_nguon/nguon_du_lieu_can.h -o /tmp/moc_timeout_source.cpp
+g++ -std=c++11 -fPIC -pthread -Ima_nguon $(pkg-config --cflags Qt5Core) \
+  tests/kiem_thu_timeout_can.cpp ma_nguon/giai_ma_can.cpp \
+  ma_nguon/du_lieu_cum_dong_ho.cpp /tmp/moc_timeout_model.cpp \
+  /tmp/moc_timeout_source.cpp -o /tmp/kiem_thu_timeout_can $(pkg-config --libs Qt5Core)
+/tmp/kiem_thu_timeout_can
 ```
 
 Kiểm thử model/snapshot và buffer đã chạy với Qt Core 5.15.2 thật trên host;

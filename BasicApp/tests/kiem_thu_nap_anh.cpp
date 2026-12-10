@@ -104,6 +104,24 @@ int main(int argc, char **argv)
     }
     require(ready, "QML images failed to load asynchronously from bundled assets");
     qDeleteAll(images);
+    QQmlComponent lampComponent(&engine, QUrl::fromLocalFile(directory.absoluteFilePath("../qml/Den_tin_hieu.qml")));
+    QObject *lamps = lampComponent.createWithInitialProperties({
+        {"imagePrefix", "image://dashboard/"}, {"blindLeftActive", true}, {"blindRightActive", false}
+    });
+    require(lamps != nullptr, "Cannot create signal lamp component");
+    QObject *left = lamps->findChild<QObject *>("blindSpotLeftIndicator");
+    QObject *right = lamps->findChild<QObject *>("blindSpotRightIndicator");
+    require(left && right, "Cannot find blind-spot indicators");
+    require(!left->property("active").toBool() && right->property("active").toBool(),
+            "Default blind-spot calibration must swap the two received sides");
+    lamps->setProperty("blindLeftActive", false);
+    lamps->setProperty("blindRightActive", true);
+    require(left->property("active").toBool() && !right->property("active").toBool(),
+            "Opposite blind-spot input must light the left side only");
+    lamps->setProperty("swapBlindSides", false);
+    require(!left->property("active").toBool() && right->property("active").toBool(),
+            "Wire-order configuration must preserve protocol left/right");
+    delete lamps;
     qInfo() << "PASS:" << expected.size()
-            << "images: external/bundled pixels, missing deployment, corrupt fallback, async QML Ready";
+            << "images: external/bundled pixels, missing deployment, corrupt fallback, async QML Ready, blind sides";
 }

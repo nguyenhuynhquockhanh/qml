@@ -8,6 +8,8 @@ Item {
     property bool turnRight: false
     property bool blindLeftActive: false
     property bool blindRightActive: false
+    // Hieu chinh hai cam bien tren mo hinh hien tai theo phia nguoi lai.
+    property bool swapBlindSides: true
     property real detailRenderScale: 2
     property string imagePrefix: ""
     readonly property int turnMask: (turnLeft ? 1 : 0) | (turnRight ? 2 : 0)
@@ -47,22 +49,24 @@ Item {
 
     // Hai den diem mu su dung anh trai/phai do nguoi dung cung cap.
     Canh_bao_nhap_nhay {
+        objectName: "blindSpotLeftIndicator"
         z: 16
         x: 242
         y: 115
         width: 42
         height: 42
-        active: root.blindLeftActive
+        active: root.swapBlindSides ? root.blindRightActive : root.blindLeftActive
         source: root.imagePrefix + "blind-spot-left.png"
     }
 
     Canh_bao_nhap_nhay {
+        objectName: "blindSpotRightIndicator"
         z: 16
         x: 740
         y: 115
         width: 42
         height: 42
-        active: root.blindRightActive
+        active: root.swapBlindSides ? root.blindLeftActive : root.blindRightActive
         source: root.imagePrefix + "blind-spot-right.png"
     }
 }

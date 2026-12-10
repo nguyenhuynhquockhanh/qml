@@ -48,6 +48,8 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("piEglfs"), eglfs);
     engine.rootContext()->setContextProperty(QStringLiteral("ecuTelemetry"), &ecuData);
+    engine.rootContext()->setContextProperty(QStringLiteral("swapBlindSpotSides"),
+                                             qgetenv("ECU_SWAP_BLIND_SIDES") != "0");
     engine.rootContext()->setContextProperty(QStringLiteral("tankLiters"),
                                              positiveSetting("ECU_TANK_LITERS", 45.0));
     engine.rootContext()->setContextProperty(QStringLiteral("fuelLitersPer100Km"),

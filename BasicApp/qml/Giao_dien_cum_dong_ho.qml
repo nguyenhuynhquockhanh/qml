@@ -104,6 +104,7 @@ Item {
         z: 16
         blindLeftActive: root.blindLeftActive
         blindRightActive: root.blindRightActive
+        swapBlindSides: typeof swapBlindSpotSides === "undefined" ? true : swapBlindSpotSides
         turnLeft: root.turnLeft
         turnRight: root.turnRight
         detailRenderScale: root.detailRenderScale
