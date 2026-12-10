@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QQuickImageProvider>
+#include <QHash>
+#include <QMutex>
 #include <QString>
 
 class NhaCungCapAnh : public QQuickImageProvider
@@ -12,4 +14,6 @@ public:
 
 private:
     QString m_assetDirectory;
+    QMutex m_mutex;
+    QHash<QString, QImage> m_cache;
 };

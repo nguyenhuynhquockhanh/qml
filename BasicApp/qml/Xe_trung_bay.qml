@@ -27,6 +27,7 @@ Item {
         Image {
             anchors.fill: parent
             source: root.imagePrefix + "vehicle-top-display.png"
+            asynchronous: true
             fillMode: Image.PreserveAspectFit
             smooth: true
             mipmap: true

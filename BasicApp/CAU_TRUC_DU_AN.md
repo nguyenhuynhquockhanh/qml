@@ -6,7 +6,8 @@ giu cua so 1024x600, ti le hien thi va cac gia tri dua vao giao dien.
 | Thu muc/file | Chuc nang |
 | --- | --- |
 | `ma_nguon/cau_hinh_do_hoa.*` | EGLFS KMS/OpenGL ES/basic+vsync; preflight GPU sau QGuiApplication va truoc CAN/QML, kiem tra lai context cua so. |
-| `ma_nguon/nha_cung_cap_anh.*` | Doc anh da cai tai `bin/images` tren Pi, chuyen sang premultiplied truoc khi dua vao Qt Quick. |
+| `ma_nguon/nha_cung_cap_anh.*` | Doc pixel premultiplied da chuan bi tai `bin/images/da_chuan_bi`, nap bat dong bo va cache; khong decode/scale/convert anh tren Pi. |
+| `cong_cu/chuan_bi_anh.cpp` | Cong cu desktop tao anh `.argb` tu PNG; xem `TOI_UU_NAP_ANH.md`. |
 | `ma_nguon/nguon_du_lieu_can.*` | Thread CAN receive so huu socket, QSocketNotifier, decoder, model nhan va timer timeout/reconnect. GUI lay snapshot moi nhat moi 33 ms. |
 | `ma_nguon/bo_dem_can.h` | Buffer mot snapshot co dinh, mutex bao ve ban sao; ghi de du lieu cu, khong xep hang signal theo tung frame. |
 | `ma_nguon/giai_ma_can.*` | Giai ma phanh `0x010/011`, RPM va km/h `0x021`, sonar `0x030`, yeu cau/trang thai ADAS `0x050/051`, xi nhan `0x060` va nhien lieu/nuoc lam mat `0x070`. |
@@ -22,7 +23,7 @@ giu cua so 1024x600, ti le hien thi va cac gia tri dua vao giao dien.
 
 `qmlscene main.qml` dung anh tu `images/` tren may phat trien. Ban Pi dung
 `image://dashboard/` va thu muc `/home/ras/BasicApp/bin/images` de giu cach nap
-anh da on dinh. Danh sach QML trong `qml.qrc` giu cung cau truc duong dan voi
+anh da chuan bi (can deploy ca `images/da_chuan_bi`). Danh sach QML trong `qml.qrc` giu cung cau truc duong dan voi
 file tren dia. `BasicApp.pro` khai bao cac file C++ va anh can cai len Pi.
 
 Giao thuc CAN va cach cau hinh `can0` duoc mo ta trong `CAN_INPUT.md`.

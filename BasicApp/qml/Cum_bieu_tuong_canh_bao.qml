@@ -19,6 +19,7 @@ Item {
         height: 28
         z: 4
         source: root.imagePrefix + "warning-hazard.png"
+        asynchronous: true
         sourceSize: Qt.size(128, 128)
         visible: root.hazardActive && root.hazardBlinkOn
         fillMode: Image.PreserveAspectFit
@@ -59,6 +60,8 @@ Item {
                 width: 22
                 height: 22
                 source: root.imagePrefix + modelData.file
+                asynchronous: true
+                sourceSize: Qt.size(128, 128)
                 fillMode: Image.PreserveAspectFit
                 smooth: true
                 mipmap: true

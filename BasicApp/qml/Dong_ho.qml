@@ -300,6 +300,8 @@ Item {
         width: 32
         height: 32
         source: root.subGaugeIconSource
+        asynchronous: true
+        sourceSize: Qt.size(112, 112)
         fillMode: Image.PreserveAspectFit
         smooth: true
         mipmap: true

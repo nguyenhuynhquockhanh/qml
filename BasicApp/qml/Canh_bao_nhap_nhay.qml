@@ -5,6 +5,7 @@ Image {
     property bool active: false
 
     visible: active
+    asynchronous: true
     fillMode: Image.PreserveAspectFit
     smooth: true
     mipmap: true

@@ -66,10 +66,15 @@ runtime_assets.files += \
     images/warning-front-proximity.png
 runtime_assets.path = /home/ras/BasicApp/bin/images
 
+# Pixel premultiplied duoc chuan bi tren desktop; Pi khong convert anh luc load.
+prepared_assets.files = $$files($$PWD/images/da_chuan_bi/*.argb)
+isEmpty(prepared_assets.files): error("Missing prepared images: see TOI_UU_NAP_ANH.md")
+prepared_assets.path = /home/ras/BasicApp/bin/images/da_chuan_bi
+
 can_service.files = cau_hinh_can0.service
 can_service.path = /home/ras/BasicApp
 
-INSTALLS += target runtime_assets can_service
+INSTALLS += target runtime_assets prepared_assets can_service
 
 # Cấu hình Sysroot và Cross-Compiler chuẩn cho Pi 4 (aarch64)
 QMAKE_SYSROOT = /home/khanhne/rpi-qt/sysroot

@@ -16,6 +16,7 @@ Item {
         width: 1092
         height: 546
         source: root.imagePrefix + "cluster-bezel.png"
+        asynchronous: true
         fillMode: Image.PreserveAspectFit
         smooth: true
         mipmap: true
