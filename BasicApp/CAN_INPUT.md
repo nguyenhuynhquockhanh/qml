@@ -7,6 +7,11 @@ xử lý tối đa 32 frame. Decoder, bộ lọc trung vị và timeout chạy t
 Một buffer snapshot cố định truyền bản sao sang GUI mỗi 33 ms (khoảng 30 Hz).
 Qt Quick dùng OpenGL ES để vẽ trên GPU.
 
+Lần mất toàn bộ CAN sau khi đảo ga ngày 11/12/2026 đã đọc trực tiếp được
+MCP2515 về Configuration (`CANSTAT=80`, `CANCTRL=87`, timing/interrupt=0),
+trong khi driver vẫn báo Listen-only. Xem [bằng chứng và giới hạn kết luận](CHAN_DOAN_MAT_CAN_20261211.md).
+Đổi EMA không thay cho việc xử lý nguyên nhân chip mất cấu hình.
+
 | ID | Node phát | DLC / dữ liệu | Hiển thị | Hết hạn sau |
 | --- | --- | --- | --- | ---: |
 | `0x010` | ADAS | 1. Yêu cầu phanh tự động, `00` hoặc `01`. | Bật đèn phanh nếu nguồn ADAS hoặc nguồn ECM đang báo phanh. | 250 ms |
@@ -79,16 +84,25 @@ chi tiết, giữ nguyên tâm và logic nháy. Hazard/cảnh báo trước gi�
 
 `qml/Gia_tri_hien_thi_muot.qml` tạo giá trị trình bày riêng cho mỗi đồng hồ.
 `Dong_ho.qml` dùng cùng `displayedValue` cho số giữa và tiến độ cung sáng,
-thay vì lấy thẳng mẫu CAN. `SmoothedAnimation` của Qt Quick nối tiếp tốc độ
-khi đích thay đổi, nên tăng ga đột ngột vẫn quét qua giá trị trung gian,
-không restart từ 0 hay nhảy ngay lên đích.
+thay vì lấy thẳng mẫu CAN. Bản v8 thay `SmoothedAnimation` bằng bộ lọc trung bình
+mũ (EMA) chạy mỗi 16 ms, độc lập nhịp CAN:
 
-`fullScaleTravelMs=800` đặt tốc độ quét theo toàn thang (300 km/h mỗi giây
-cho thang 0–240; 375 RPM mỗi giây cho thang 0–300), `easingMs=160` làm mềm
-đầu/cuối chuyển động. Hai thang có cùng nhịp quét tương đối. Nhả ga dùng
-`SmoothedAnimation.Immediate` để đổi hướng từ vị trí hiện tại, không tiếp tục
-lao lên đích cũ. Qt chạy animation theo nhịp hiển thị, không thêm thread hoặc
-Canvas và không buộc hiệu ứng chờ frame CAN kế tiếp.
+```text
+y = 0,90 × y_cũ + 0,10 × giá_trị_đích
+```
+
+`newSampleWeight=0.10` là trọng số mới, trọng số cũ luôn bằng `1-newSampleWeight`.
+Giảm xuống `0.05` để dùng 95% cũ + 5% mới, mượt hơn và phản ứng chậm hơn.
+Giá trị lưu bằng số thực, chỉ làm tròn khi vẽ chữ. Không tăng độ phân giải
+Canvas hay nhân số nguyên để làm mượt.
+
+Để nhịp Timer dao động không đổi đáp ứng, hệ số thực là
+`alpha = 1-(1-newSampleWeight)^(elapsedMs/16)`; bước elapsed giới hạn 100 ms
+để một lần GUI bị trễ không làm số nhảy ngay tới đích. Khi còn sai lệch dưới
+0,05% toàn thang, chốt đúng đích và tắt Timer. Mẫu mới chỉ cập nhật đích;
+không restart bộ lọc hay đặt số về 0. Đảo ga sẽ tiến về đích mới ngay, không
+overshoot. Chỉ hai số thực và uniform của cung thay đổi; không thêm thread,
+Canvas hay chuyển đổi ảnh khi vẽ.
 
 Đây chỉ là nội suy hiển thị: decoder, buffer, giá trị RPM/km/h thật và ODO
 không đổi. Khi hết hạn 5 giây, số thành `—` và nội suy dừng ngay; có dữ liệu

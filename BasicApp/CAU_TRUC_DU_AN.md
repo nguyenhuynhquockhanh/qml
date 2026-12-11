@@ -16,7 +16,8 @@ giu cua so 1024x600, ti le hien thi va cac gia tri dua vao giao dien.
 | `ma_nguon/du_lieu_cum_dong_ho.*` | Gia tri va tin hieu thay doi cho QML. |
 | `qml/Giao_dien_cum_dong_ho.qml` | Ghep cac lop giao dien theo thu tu `z`. |
 | `qml/Cum_hai_dong_ho.qml`, `qml/Dong_ho.qml` | Vi tri dong ho, vach chia Rectangle va chu Text.QtRendering; khong Canvas. |
-| `qml/Gia_tri_hien_thi_muot.qml` | Noi suy so va cung dong ho bang SmoothedAnimation, noi tiep khi thay doi dich; chi trinh bay, khong thay du lieu CAN/ODO. |
+| `qml/Gia_tri_hien_thi_muot.qml` | Loc EMA 90% cu + 10% moi moi 16 ms cho so va cung dong ho; chi trinh bay, khong thay du lieu CAN/ODO. |
+| `cong_cu/doc_thanh_ghi_mcp2515/` | Module kernel chan doan tuy chon, chi SPI READ thong qua SPI core; khong duoc nap tu dong hay lien ket vao BasicApp. |
 | `qml/Vung_sang_cung.qml` | ShaderEffect OpenGL ES ve dai sang tren mesh co dinh; thay doi gia tri bang uniform, khong dung PathAngleArc dong. |
 | `qml/Nen_cum_dong_ho.qml`, `qml/Vien_cum_dong_ho.qml` | Nen radial shader GPU va khung anh texture. |
 | `qml/Canh_duong.qml`, `qml/Xe_trung_bay.qml` | Duong phoi canh shader GPU, vach chay Rectangle va anh xe texture. |

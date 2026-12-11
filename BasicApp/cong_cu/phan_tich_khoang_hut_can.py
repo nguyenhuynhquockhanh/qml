@@ -74,6 +74,8 @@ def decode_rx_buffer(raw):
 def trace_report(path, frames):
     sequence = []
     intf, eflg = Counter(), Counter()
+    canstat = Counter()
+    resets, configuration_writes = [], []
     violations = 0
     for line in Path(path).read_text().splitlines():
         match = TRANSFER.search(line)
@@ -82,6 +84,13 @@ def trace_report(path, frames):
         _timestamp, _length, tx_hex, rx_hex = match.groups()
         tx = bytes.fromhex(tx_hex.replace('-', ' '))
         rx = bytes.fromhex(rx_hex.replace('-', ' '))
+        if tx and tx[0] == 0xC0:
+            resets.append({'mono_s': float(_timestamp), 'tx': tx.hex(' ')})
+        if len(tx) >= 3 and tx[0] in (0x02, 0x05) \
+                and (tx[1] == 0x0F or 0x28 <= tx[1] <= 0x2B):
+            configuration_writes.append({'mono_s': float(_timestamp), 'tx': tx.hex(' ')})
+        if tx[:2] == b'\x03\x0e' and len(rx) >= 3:
+            canstat[rx[2]] += 1
         if tx[:2] == b'\x03\x2c' and len(rx) >= 4:
             intf[rx[2]] += 1
             eflg[rx[3]] += 1
@@ -110,6 +119,11 @@ def trace_report(path, frames):
         'unimplemented_bits_nonzero': violations,
         'CANINTF_read_values': {f'{k:02X}': v for k, v in sorted(intf.items())},
         'EFLG_read_values': {f'{k:02X}': v for k, v in sorted(eflg.items())},
+        'CANSTAT_read_values': {f'{k:02X}': v for k, v in sorted(canstat.items())},
+        'host_SPI_RESET_commands': resets,
+        'host_mode_or_timing_writes': configuration_writes,
+        'reset_note': 'These are intended host SPI bytes. No recorded C0 does not '
+                      'exclude corruption on the wires, a supply disturbance or RESET pin assertion.',
         'MERRF_reads_with_latched_flag': sum(n for k, n in intf.items() if k & 0x80),
         'MERRF_note': 'Latched flag observations, not a count of fresh CAN errors.',
         'comparison_note': 'Extra SPI records at capture shutdown need boundary checks; '

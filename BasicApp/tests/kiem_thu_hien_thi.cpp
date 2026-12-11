@@ -11,6 +11,7 @@
 #include <memory>
 #include <cstdlib>
 #include <functional>
+#include <limits>
 
 namespace {
 void require(bool condition, const char *message)
@@ -172,6 +173,51 @@ int main(int argc, char **argv)
     for (int i = 1; i <= 32; ++i) advance(movingRoad, 6000.0 + i * 100);
     require(!movingRoad->property("laneMoving").toBool(), "Expired display hold must also ease to a stop");
 
+    auto average = load(engine, base, "Gia_tri_hien_thi_muot.qml");
+    average->setProperty("visible", false); // deterministic clock; no live timer
+    average->setProperty("targetValue", 240);
+    average->setProperty("valueValid", true);
+    average->setProperty("previousUpdateMs", 1000.0);
+    advance(average.get(), 1016.0);
+    require(std::abs(average->property("displayedValue").toDouble() - 24) < 0.000001,
+            "EMA must use 90 percent previous value and 10 percent target at 16ms");
+    advance(average.get(), 1032.0);
+    require(std::abs(average->property("displayedValue").toDouble() - 45.6) < 0.000001,
+            "EMA must retain floating-point state between steps");
+    average->setProperty("displayedValue", 0);
+    average->setProperty("previousUpdateMs", 1000.0);
+    advance(average.get(), 1032.0);
+    require(std::abs(average->property("displayedValue").toDouble() - 45.6) < 0.000001,
+            "A 32ms update must match two 16ms EMA steps");
+    average->setProperty("newSampleWeight", 0.05);
+    average->setProperty("displayedValue", 0);
+    average->setProperty("previousUpdateMs", 1000.0);
+    advance(average.get(), 1016.0);
+    require(std::abs(average->property("displayedValue").toDouble() - 12) < 0.000001,
+            "A 5 percent new-sample weight must give stronger smoothing");
+    average->setProperty("newSampleWeight", 0.10);
+    for (int i = 1; i <= 10000; ++i) {
+        const double target = i % 2 ? 240 : 0;
+        const double previous = average->property("displayedValue").toDouble();
+        average->setProperty("targetValue", target);
+        average->setProperty("previousUpdateMs", 1000.0 + (i - 1) * 16);
+        advance(average.get(), 1000.0 + i * 16);
+        const double filtered = average->property("displayedValue").toDouble();
+        require(std::isfinite(filtered) && filtered >= std::min(previous, target)
+                && filtered <= std::max(previous, target),
+                "Ten thousand abrupt throttle reversals must remain finite and never overshoot");
+    }
+    average->setProperty("valueValid", false);
+    const double heldAverage = average->property("displayedValue").toDouble();
+    advance(average.get(), 200000.0);
+    require(average->property("displayedValue").toDouble() == heldAverage,
+            "Invalid data must freeze EMA");
+    average->setProperty("targetValue", std::numeric_limits<double>::quiet_NaN());
+    average->setProperty("valueValid", true);
+    advance(average.get(), 200016.0);
+    require(average->property("displayedValue").toDouble() == heldAverage,
+            "Nonfinite target must not poison EMA state");
+
     auto gauges = load(engine, base, "Cum_hai_dong_ho.qml");
     gauges->setProperty("imagePrefix", QUrl::fromLocalFile(base + "/images/").toString());
     QObject *speedGauge = gauges->findChild<QObject *>("speedGauge");
@@ -258,5 +304,5 @@ int main(int argc, char **argv)
     auto window = load(engine, base, "../main.qml");
     window->setProperty("visible", false);
     require(window->findChild<QObject *>("adasModeLabel"), "Complete cluster must load new components");
-    qInfo() << "PASS QML: mode, ODO, road gaps, abrupt throttle/reversal, gauge validity/recovery, full cluster";
+    qInfo() << "PASS QML: EMA 90/10 and 95/5, 10000 reversals, mode, ODO, road gaps, full cluster";
 }

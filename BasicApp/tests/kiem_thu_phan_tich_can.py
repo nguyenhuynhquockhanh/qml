@@ -52,6 +52,22 @@ class AnalysisTest(unittest.TestCase):
             self.assertEqual(result['MERRF_reads_with_latched_flag'], 2)
             self.assertEqual(result['unimplemented_bits_nonzero'], 0)
 
+    def test_reset_and_configuration_trace(self):
+        transfers = [(1, 'c0', '00'),
+                     (2, '02-2a-01', '00-00-00'),
+                     (3, '05-0f-e0-60', '00-00-00-00'),
+                     (4, '03-0e-00-00', '00-00-80-87'),
+                     (5, '03-2c-00-00', '00-00-c0-00')]
+        with tempfile.TemporaryDirectory() as folder:
+            trace = Path(folder) / 'spi.txt'
+            trace.write_text(''.join(f'task [000] {t}.000000: spi_transfer_stop: '
+                                     f'spi0.0 p len={len(tx.split("-"))} '
+                                     f'tx=[{tx}] rx=[{rx}]\n' for t, tx, rx in transfers))
+            result = analysis.trace_report(trace, [])
+            self.assertEqual(result['host_SPI_RESET_commands'], [{'mono_s': 1.0, 'tx': 'c0'}])
+            self.assertEqual(len(result['host_mode_or_timing_writes']), 2)
+            self.assertEqual(result['CANSTAT_read_values'], {'80': 1})
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -5,6 +5,7 @@ Can root de tao instance trace rieng; instance duoc xoa khi ket thuc.
 Chi quan sat giao dich cua driver, khong truy cap MCP2515 bang lenh SPI rieng.
 """
 import argparse
+import errno
 import json
 import os
 from pathlib import Path
@@ -76,6 +77,14 @@ try:
                     try:
                         raw, ancillary, flags, _ = receiver.recvmsg(72, 128)
                     except BlockingIOError:
+                        break
+                    except OSError as error:
+                        if error.errno != errno.ENETDOWN:
+                            raise
+                        # Lenh down/up doi chung khong duoc lam mat trace SPI.
+                        # Socket van bind; tiep tuc nhan khi interface duoc up.
+                        print('CAN_INTERFACE_DOWN_WAITING', flush=True)
+                        time.sleep(0.1)
                         break
                     wall, mono = time.time_ns(), time.monotonic_ns()
                     row = probe.decode_frame(raw, ancillary, wall)

@@ -1,46 +1,42 @@
 import QtQuick 2.15
 
-// Chi noi suy phan trinh bay. Du lieu CAN, timeout va ODO giu nguyen.
+// EMA chi cho trinh bay. CAN, timeout, buffer va ODO khong doi.
 Item {
     id: root
     property real targetValue: 0
     property bool valueValid: false
     property real minValue: 0
     property real maxValue: 240
-    // Toc do quet theo toan thang, khong theo do lon buoc CAN.
-    property real fullScaleTravelMs: 800
-    property int easingMs: 160
+    property real newSampleWeight: 0.10
+    property real referenceIntervalMs: 16
     property real displayedValue: minValue
-    readonly property bool moving: followAnimation.running
+    property double previousUpdateMs: 0
+    readonly property real boundedTarget: isFinite(targetValue)
+        ? Math.max(minValue, Math.min(maxValue, targetValue)) : displayedValue
+    readonly property real settleEpsilon: Math.max(0.01, (maxValue - minValue) * 0.0005)
+    readonly property bool moving: valueValid && isFinite(targetValue)
+        && Math.abs(boundedTarget - displayedValue) > 0
 
-    function followTarget() {
-        if (valueValid && isFinite(targetValue))
-            displayedValue = Math.max(minValue, Math.min(maxValue, targetValue))
+    onMovingChanged: previousUpdateMs = Date.now()
+    onValueValidChanged: previousUpdateMs = Date.now()
+    onVisibleChanged: previousUpdateMs = Date.now()
+
+    function advanceTo(nowMs) {
+        var elapsed = Math.max(0, Math.min(100, nowMs - previousUpdateMs))
+        previousUpdateMs = nowMs
+        if (!valueValid || !isFinite(targetValue) || elapsed <= 0)
+            return
+        var weight = Math.max(0.001, Math.min(1, newSampleWeight))
+        // 16 ms: y = 0.90*y + 0.10*x. Cung dap ung khi nhip Timer dao dong.
+        var alpha = 1 - Math.pow(1 - weight, elapsed / Math.max(1, referenceIntervalMs))
+        var next = displayedValue + alpha * (boundedTarget - displayedValue)
+        displayedValue = Math.abs(next - boundedTarget) <= settleEpsilon ? boundedTarget : next
     }
 
-    onTargetValueChanged: followTarget()
-    onValueValidChanged: {
-        followBehavior.enabled = valueValid
-        if (valueValid) {
-            followTarget()
-        } else {
-            // Ghi gia tri hien tai khi Behavior tat de dung ngay animation cu.
-            displayedValue = displayedValue
-        }
-    }
-    onMinValueChanged: followTarget()
-    onMaxValueChanged: followTarget()
-    Component.onCompleted: followTarget()
-
-    Behavior on displayedValue {
-        id: followBehavior
-        SmoothedAnimation {
-            id: followAnimation
-            velocity: Math.max(1, root.maxValue - root.minValue)
-                      * 1000 / Math.max(1, root.fullScaleTravelMs)
-            maximumEasingTime: root.easingMs
-            // Nha ga thi doi huong tu gia tri dang ve, khong vuot muc tieu cu.
-            reversingMode: SmoothedAnimation.Immediate
-        }
+    Timer {
+        interval: 16
+        repeat: true
+        running: root.valueValid && root.visible && root.moving
+        onTriggered: root.advanceTo(Date.now())
     }
 }
