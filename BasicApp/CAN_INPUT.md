@@ -11,10 +11,10 @@ Qt Quick dùng OpenGL ES để vẽ trên GPU.
 | --- | --- | --- | --- | ---: |
 | `0x010` | ADAS | 1. Yêu cầu phanh tự động, `00` hoặc `01`. | Bật đèn phanh nếu nguồn ADAS hoặc nguồn ECM đang báo phanh. | 250 ms |
 | `0x011` | ECM | 1. Trạng thái phanh tổng hợp, `00` hoặc `01`. | Từng nguồn có thời hạn riêng. Một nguồn gửi `00` chỉ xóa trạng thái của nguồn đó. | 250 ms |
-| `0x021` | ECM | 2. `[RPM/10, km/h]`. | RPM = byte 0 × 10. Tốc độ = byte 1, từ 0 đến 240 km/h. ECM phát mỗi 50 ms. | 350 ms |
+| `0x021` | ECM | 2. `[RPM/10, km/h]`. | RPM = byte 0 × 10. Tốc độ = byte 1, từ 0 đến 240 km/h. ECM phát mỗi 50 ms. Giữ số cuối khi hụt gói ngắn. | Freshness 350 ms; giữ số tối đa 5 s |
 | `0x030` | ADAS | 6. `[mức trái, cm trái, mức trước, cm trước, mức phải, cm phải]`. | Nháy cùng một nhịp cho cả ba mức trong phạm vi 2–50 cm. Cặp giữa điều khiển icon cảnh báo phía trước màu vàng. Xa hơn hoặc `FF FF` tắt cảm biến tương ứng. | 350 ms |
-| `0x050` | BCM | 1. B0 ACC, B1 CC, B2 AEB. | Hiện REQUESTED khi BCM đã yêu cầu CC/ACC nhưng ADAS chưa xác nhận. | 500 ms |
-| `0x051` | ADAS | 8. [version=4, CC, ACC, AEB, flags, set km/h, target km/h, reason]. | Hiện trạng thái thật theo byte 1–3, kèm lý do khi chờ, tạm dừng hoặc lỗi. ECM nhận lệnh điều khiển trực tiếp từ 020. | 500 ms |
+| `0x050` | BCM | 1. B0 ACC, B1 CC, B2 AEB. | Chọn nhãn CC/ACC/AEB; chưa xác nhận thì chữ mờ. | Freshness 500 ms |
+| `0x051` | ADAS | 8. [version=4, CC, ACC, AEB, flags, set km/h, target km/h, reason]. | Xác nhận chế độ và ưu tiên AEB khi phanh/phục hồi. Không còn dòng mã lý do dưới nhãn. ECM nhận lệnh điều khiển trực tiếp từ 020. | Freshness 500 ms |
 | `0x060` | BCM | 1. `00` tắt, `01` trái, `04` phải, `07` hazard. | Hai mũi tên và icon hazard đỏ dùng cùng bộ định thời 400 ms mỗi pha. Icon hazard bật theo bit 1 của frame hợp lệ `07`. | 350 ms |
 | `0x070` | ECM | 8. `[nhiên liệu %, °C, ADC thấp, ADC cao, phanh chân, duty %, duty ga %, flags]`. Hai byte đầu có mã `FF` riêng. | Cung phụ E–F theo 0–100%, C–H theo 0–100 °C, mỗi đơn vị là 1 °C. | 2.500 ms riêng từng kênh |
 
@@ -32,10 +32,10 @@ bit 2 bật; ADC hỏng không che được thao tác phanh. Cluster đọc hai 
 cho xăng/nhiệt và cũng hỗ trợ định dạng 070 hai byte cũ để hiển thị.
 
 Nhấn CC dưới 30 km/h hoặc khi 021 quá 300 ms không có mẫu hợp lệ sẽ bị BCM
-từ chối. Nút tắt CC luôn được chấp nhận. REQUESTED chỉ thể hiện lựa chọn
-đang chờ ADAS xác nhận. Nếu không có 051, sau 500 ms màn hình hiện
-**ADAS OFFLINE**, không tiếp tục báo REQUESTED vô thời hạn.
-051 phiên bản 4 lý do 14 báo **FAULT · STARTUP**, số lỗi khởi động ở byte 5.
+từ chối. Nút tắt CC luôn được chấp nhận. Cluster chỉ trình bày chế độ và dữ liệu;
+không phát lệnh điều khiển hoặc thay timeout an toàn của các node STM32.
+051 phiên bản 4 lý do 14 là lỗi khởi động, số lỗi ở byte 5; dữ liệu này còn trong
+model/log để debug, nhưng không còn hiện mã chữ nhỏ trên màn hình.
 
 Cluster nhận 051 phiên bản 1–4. ECM dùng 270 RPM tương ứng 240 km/h.
 208 RPM được truyền `021#15B9`, hiển thị 210 RPM do lượng tử hóa và 185 km/h.
@@ -51,10 +51,11 @@ của kênh đó. Vùng đỏ ở 0–15% nhiên liệu và 88–100 °C nước
 Điểm mù dùng hai cặp trái/phải; cảnh báo phía trước dùng cặp giữa. Cả ba đối chiếu mức với cm theo ADAS. Mức 1 là 2–10 cm, mức 2 là trên 10 đến 20 cm, mức 3 là trên 20 đến 50 cm. Mức 0 là đường trống trên 50 cm. Các số mức được sắp theo thiết kế mới, mức 1 gần nhất. Mỗi cảm biến độc lập; cặp mức/cm không khớp không bật icon đó. Mất frame 030 quá 350 ms tắt cả ba cảnh báo.
 Hai ô phụ trước đây dành cho battery/seatbelt nay là hazard đỏ và cảnh báo phía trước vàng hổ phách. Bốn đèn phụ chưa có tín hiệu điều khiển tiếp tục được ẩn. Hai đèn phanh chỉ sáng khi
 trạng thái OR đang bật. Khi dữ liệu quá hạn, số RPM, tốc độ và tầm chạy hiện
-`—` theo nhóm tương ứng. Giá trị 0 hợp lệ vẫn hiển thị là 0.
+`—` theo nhóm tương ứng (riêng RPM/tốc độ có thời gian giữ số 5 giây như dưới).
+Giá trị 0 hợp lệ vẫn hiển thị là 0.
 
 Vạch đứt giữa đường trượt từ chân trời về phía xe khi RPM nhận từ 021 lớn hơn 0.
-Tốc độ hiệu ứng tăng liên tục theo RPM: `0,1 + min(RPM, 3000) × 0,01`
+Tốc độ hiệu ứng tăng liên tục theo RPM: `2 × (0,1 + min(RPM, 3000) × 0,01)`
 khoảng vạch mỗi giây. RPM bằng 0 hoặc 021 quá hạn 350 ms làm vạch đứng yên
 tại vị trí hiện tại. Đổi RPM không đặt lại pha chuyển động. Bảy hình chữ nhật
 nhỏ chuyển động trong Qt Quick với nhịp 33 ms; nền đường và viền sáng dùng shader GPU.
@@ -74,10 +75,59 @@ mũi tên hai chiều, nét rõ ở kích thước icon nhỏ, nền trong suố
 - **Giờ và ngày** lấy đồng hồ hệ điều hành của Pi, theo múi giờ đã cấu hình.
   Dùng `timedatectl status` để kiểm tra. Ví dụ cài múi giờ Việt Nam bằng
   `sudo timedatectl set-timezone Asia/Ho_Chi_Minh`.
-- **Trạng thái ADAS** nằm cạnh số D. Chẳng hạn `CC / ACTIVE` cho biết CC đang
-  hoạt động, `ACC / CRAWL` cho biết đang bám đuôi với mục tiêu 30 km/h. `ACC / FREE` dùng 50 km/h khi trên 50 cm, `ACC / STOP` đếm 3 giây dừng, `ACC / HOLD` chờ cú nhích ga mới. Trạng thái `CC / CANCELLED · DRIVER ACCEL` cho biết người lái đã đạp ga vượt ngưỡng và CC được hủy, và `CC / STANDBY · SPEED RANGE`
-  cho biết tốc độ chưa đủ điều kiện. AEB WARNING, BRAKING và RECOVERY được ưu tiên
-  hiển thị. Nếu mất cả yêu cầu BCM và trạng thái ADAS, mục này hiện `ADAS / —`.
+- **ODO mô phỏng** tăng theo `km/h × thời gian / 3.600.000` (thời gian ms),
+  cập nhật mỗi 200 ms và hiện một chữ số thập phân. Mốc đầu 12580,0 km, reset
+  khi khởi động lại app; chưa lưu flash. Chỉ tích lũy khi `motionFresh=true`,
+  dừng khi tốc độ 0 hoặc thiếu mẫu 021 quá 350 ms. Giữ số cũ không tạo thêm km.
+  Giới hạn bước thời gian 1 giây để tránh cộng quãng đường giả khi clock/suspend nhảy.
+- **Chế độ ADAS** cạnh D chỉ còn `CC`, `ACC`, `AEB` (hoặc `ADAS` khi tắt/chưa biết).
+  Ưu tiên lựa chọn BCM; nếu thiếu 050 thì dùng CC/ACC đang báo trong 051, kể cả
+  suspended/fault để không đổi nhầm sang AEB. Chữ sáng khi trạng thái ADAS xác
+  nhận CC active, ACC cruise/follow/stopped/hold hoặc AEB monitor/warning/braking/recovery;
+  chữ mờ khi đang chờ, lỗi hoặc giữ nhãn cũ. Nhãn không phải lệnh điều khiển motor.
+  AEB WARNING không lấn nhãn CC/ACC. AEB BRAKING/RECOVERY ưu tiên ngay; BRAKING đỏ.
+  Đổi chế độ thường đợi ổn định 150 ms. Thiếu cả 050 và 051 giữ nhãn mờ tối đa
+  5 giây kể từ khi cả hai quá hạn rồi về `ADAS`; không nhấp nháy `ADAS OFFLINE`.
+  051 v4 còn kiểm tra flags không có bit dành riêng, set/target ≤240, reason ≤14.
+  Không thể phát hiện mọi frame sai nhưng vẫn nằm trong miền giá trị hợp lệ.
+
+## Giữ số qua khoảng hụt CAN
+
+`motionFresh` thể hiện mẫu 021 chưa quá 350 ms; `motionValid` thể hiện có số còn
+trong thời hạn hiển thị. Khi thiếu mẫu ngắn, buffer vẫn chứa nguyên cặp RPM/km/h
+cuối, QML không xóa số hoặc cung sáng. Chỉ vạch đường và ODO dừng theo freshness.
+Đến 5 giây tính từ frame 021 hợp lệ cuối mới xóa thành `—`; gói bị từ chối không
+gia hạn timer. Reconnect socket không xóa sớm số đang giữ và không gia hạn 5 giây.
+Mẫu đầu sau khoảng hụt đặt lại bộ lọc trung vị để hiển thị ngay giá trị mới.
+Hai mốc nằm ở `staleFastTelemetryMs` và `motionDisplayHoldMs` trong nguồn CAN.
+
+Đo thụ động 45,06 giây trên Pi ngày 11/12/2026, trước khi thay binary: có 4.613
+frame; khoảng cách kernel giữa hai 021 lên tới 2300,5 ms, 051 tới 2600,4 ms,
+070 tới 2400,6 ms. Toàn bus không có khoảng trống lớn hơn 61,6 ms; 050 tối đa
+200 ms. Probe không rơi hàng đợi; `rx_dropped` giữ 4192, không tăng trong lượt đo.
+Có ID ngoài giao thức `110` (3 frame), `000` (1 frame). Log gốc trên Pi:
+`/home/ras/BasicApp/chan_doan_hien_thi_20261211/{frames,timeline}.jsonl`.
+Đây là bằng chứng hụt theo ID trước QML, chưa xác định được do node phát,
+SPI/MCP2515 hay tín hiệu điện. Giữ số khắc phục nhấp nháy hiển thị; không sửa
+nguyên nhân hụt frame và không thay dữ liệu mới bằng dữ liệu cũ cho ADAS controller.
+
+Đã đối chiếu firmware CAN `1888e1e`: ACC dùng khoảng cách trước đã lọc, >50 cm
+chạy 50 km/h, 20–50 cm chạy 30 km/h, <20 cm dừng; quá 3 giây dừng chuyển HOLD,
+chờ một lần tăng ga mới khi đường đã trống. AEB/timeout/phanh có thể chặn ACC
+và cần OFF để chọn lại. Hai bộ kiểm thử host của firmware (`test_acc_aeb.py`,
+`test_center_buzzer.py`) đạt, chưa phải xác nhận điều khiển motor thật.
+Lượt này không đổi thuật toán motor hay firmware; specs ACC mới sẽ được xử lý riêng.
+
+Binary `buffered-motion-v5` đã chạy thử trực tiếp trên Pi bằng EGLFS: preflight
+và cửa sổ dùng Broadcom V3D 4.2.14.0 / OpenGL ES 3.1, QML nạp sau 278 ms,
+khung đầu swap sau 314 ms. Bản cũ được giữ tại
+`/home/ras/BasicApp/BasicApp.before-buffered-v5-20261211-133302`; log bản mới ở
+`/home/ras/BasicApp/cluster_buffered_v5.log`. Không đổi boot, SPI hoặc listen-only.
+Sau 110 giây chạy với tốc độ/RPM đầu vào bằng 0, log có 21 lần hết freshness
+nhưng 0 lần hết thời hạn giữ số, 0 lỗi tải ảnh/QML được ghi nhận; tiến trình còn
+chạy, CPU trung bình 1,6%. Đây chưa phải phép đo tải khi xe/animation đang chạy.
+can0 vẫn ERROR-ACTIVE/LISTEN-ONLY, TX=0, rx_dropped không tăng. Capture sau sửa
+nằm tại `/home/ras/BasicApp/chan_doan_buffered_v5_20261211`.
 
 ## Dải sáng trên bốn đồng hồ
 
@@ -378,8 +428,8 @@ Chi doi anh huong canh bao diem mu, khong thay doi du lieu phanh/CC/ACC.
 | `070#3E508006003C4107` | 62% nhiên liệu, 80 °C nước làm mát, tầm chạy khoảng 399 km. |
 | `070#FF508006003C4107` lặp | Nhiệt độ cập nhật. Tầm chạy hiện `—` sau 2,5 s kể từ mẫu xăng hợp lệ cuối. |
 | `050#06` rồi `051#0402000101323200` | Yêu cầu CC rồi CC ACTIVE. |
-| `051#0400010520000006` | ACC STANDBY, lý do FRONT SENSOR. |
-| `051#040000052002000E` | ADAS FAULT · STARTUP, lỗi khởi động 2 tại byte 5. |
+| `051#0400010520000006` (050 không có) | ACC chữ mờ: standby, lý do FRONT SENSOR chỉ giữ trong model. |
+| `051#040000052002000E` | Lỗi khởi động ADAS, chữ mờ; lỗi 2 chỉ giữ trong payload/log. |
 
 Phát lặp các frame khi cần quan sát nhiều chu kỳ nháy và ngừng phát để kiểm tra
 hết hạn. Có thể chạy bộ kiểm thử C++ với Qt 5 trên Linux từ thư mục `BasicApp`:
@@ -415,6 +465,16 @@ g++ -std=c++11 -fPIC -pthread -Ima_nguon $(pkg-config --cflags Qt5Core) \
   ma_nguon/du_lieu_cum_dong_ho.cpp /tmp/moc_timeout_model.cpp \
   /tmp/moc_timeout_source.cpp -o /tmp/kiem_thu_timeout_can $(pkg-config --libs Qt5Core)
 /tmp/kiem_thu_timeout_can
+```
+
+Kiểm thử logic QML (ưu tiên/debounce/giữ nhãn, ODO và vạch đường x2), không
+mở cửa sổ và không dùng CAN thật:
+
+```sh
+g++ -std=c++11 -fPIC $(pkg-config --cflags Qt5Gui Qt5Qml) \
+  tests/kiem_thu_hien_thi.cpp -o /tmp/kiem_thu_hien_thi \
+  $(pkg-config --libs Qt5Gui Qt5Qml)
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /tmp/kiem_thu_hien_thi .
 ```
 
 Kiểm thử model/snapshot và buffer đã chạy với Qt Core 5.15.2 thật trên host;

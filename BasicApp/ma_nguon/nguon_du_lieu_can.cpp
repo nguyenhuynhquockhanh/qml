@@ -22,6 +22,7 @@ constexpr int receiveCheckMs = 100;
 constexpr int silentSocketMs = 2000;
 constexpr int staleBrakeMs = 250;
 constexpr int staleFastTelemetryMs = 350;
+constexpr int motionDisplayHoldMs = 5000;
 constexpr int staleFuelCoolantMs = 2500;
 constexpr canid_t standardDataFrameMask = CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG;
 }
@@ -50,7 +51,7 @@ private:
     QSocketNotifier *m_notifier = nullptr;
     QTimer m_reconnectTimer, m_receiveWatchdog;
     QTimer m_adasBrakeStaleTimer, m_ecmBrakeStaleTimer;
-    QTimer m_motionStaleTimer, m_blindStaleTimer, m_turnStaleTimer;
+    QTimer m_motionStaleTimer, m_motionDisplayTimer, m_blindStaleTimer, m_turnStaleTimer;
     QTimer m_modeStaleTimer, m_statusStaleTimer;
     QTimer m_fuelStaleTimer, m_coolantStaleTimer;
     QString m_lastError;
@@ -100,7 +101,8 @@ CanTelemetryWorker::CanTelemetryWorker(
     };
     configureStaleTimer(m_adasBrakeStaleTimer, staleBrakeMs, &EcuDataModel::clearAdasBrake, 0x010, "ADAS brake");
     configureStaleTimer(m_ecmBrakeStaleTimer, staleBrakeMs, &EcuDataModel::clearEcmBrake, 0x011, "ECM brake");
-    configureStaleTimer(m_motionStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearMotion, 0x021, "speed/RPM");
+    configureStaleTimer(m_motionStaleTimer, staleFastTelemetryMs, &EcuDataModel::markMotionStale, 0x021, "speed/RPM freshness");
+    configureStaleTimer(m_motionDisplayTimer, motionDisplayHoldMs, &EcuDataModel::clearMotion, 0x021, "speed/RPM display hold");
     configureStaleTimer(m_blindStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearBlindSpots, 0x030, "proximity");
     configureStaleTimer(m_turnStaleTimer, staleFastTelemetryMs, &EcuDataModel::clearTurnSignals, 0x060, "turn signals");
     configureStaleTimer(m_modeStaleTimer, 500, &EcuDataModel::clearRequestedModes, 0x050, "mode request");
@@ -307,6 +309,7 @@ void CanTelemetryWorker::readAvailable()
             switch (kind) {
             case CanTelemetryDecoder::Motion:
                 m_motionStaleTimer.start();
+                m_motionDisplayTimer.start();
                 break;
             case CanTelemetryDecoder::AdasBrake:
                 m_adasBrakeStaleTimer.start();
@@ -373,7 +376,9 @@ void CanTelemetryWorker::disconnectSocket(const QString &reason)
     m_statusStaleTimer.stop();
     m_fuelStaleTimer.stop();
     m_coolantStaleTimer.stop();
-    m_model->clear();
+    // Giu gia tri cuoi tren dong ho qua reconnect. Timer display hold van chay
+    // theo moc mau 021 hop le cuoi; khong gia lap lai freshness hoac quang duong.
+    m_model->clearConnection();
     publish();
 }
 

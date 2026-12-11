@@ -69,6 +69,12 @@ CanTelemetryDecoder::FrameKind CanTelemetryDecoder::applyFrame(
         if (frame.can_dlc != 8 || (frame.data[0] != 1 && frame.data[0] != 2 && frame.data[0] != 3 && frame.data[0] != 4) || frame.data[1] > 5
                 || frame.data[2] > 9 || frame.data[3] > 5)
             return Ignored;
+        // Version 4 defines all six flag bits, speed limits and reason 0..14.
+        // Do not turn malformed payloads into a fresh mode heartbeat. Earlier
+        // versions retain their existing decoder contract.
+        if (frame.data[0] == 4 && ((frame.data[4] & 0xC0) != 0
+                || frame.data[5] > 240 || frame.data[6] > 240 || frame.data[7] > 14))
+            return Ignored;
         m_model->setAdasStatus(frame.data[1], frame.data[2], frame.data[3], frame.data[7]);
         return AdasStatus;
 

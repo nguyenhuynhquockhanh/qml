@@ -6,7 +6,7 @@
 struct EcuDataSnapshot
 {
     int speed = 0, rpm = 0;
-    bool motionValid = false;
+    bool motionValid = false, motionFresh = false;
     int requestedModes = -1, cc = -1, acc = -1, aeb = -1, reason = -1;
     bool adasBrake = false, ecmBrake = false;
     bool blindLeft = false, blindRight = false, frontWarning = false;
@@ -22,6 +22,7 @@ class EcuDataModel : public QObject
     Q_PROPERTY(int speed READ speed NOTIFY speedChanged)
     Q_PROPERTY(int rpm READ rpm NOTIFY rpmChanged)
     Q_PROPERTY(bool motionValid READ motionValid NOTIFY motionValidChanged)
+    Q_PROPERTY(bool motionFresh READ motionFresh NOTIFY motionFreshChanged)
     Q_PROPERTY(int requestedModes READ requestedModes NOTIFY requestedModesChanged)
     Q_PROPERTY(int ccState READ ccState NOTIFY adasChanged)
     Q_PROPERTY(int accState READ accState NOTIFY adasChanged)
@@ -47,6 +48,7 @@ public:
     int speed() const { return m_speed; }
     int rpm() const { return m_rpm; }
     bool motionValid() const { return m_motionValid; }
+    bool motionFresh() const { return m_motionFresh; }
     // -1 means that the cluster has no fresh ADAS status.
     int requestedModes() const { return m_requestedModes; }
     int ccState() const { return m_cc; }
@@ -74,6 +76,8 @@ public:
                         int coolantC, bool coolantValid);
 
     void clearMotion();
+    void markMotionStale();
+    void clearConnection();
     void clearAdasBrake();
     void clearEcmBrake();
     void clearBlindSpots();
@@ -92,6 +96,7 @@ signals:
     void speedChanged();
     void rpmChanged();
     void motionValidChanged();
+    void motionFreshChanged();
     void brakingChanged();
     void blindLeftChanged();
     void blindRightChanged();
@@ -101,7 +106,8 @@ signals:
     void coolantChanged();
 
 private:
-    void updateMotion(int speedKmh, int rpm, bool valid);
+    void updateMotion(int speedKmh, int rpm, bool valid, bool fresh);
+    void clearNonMotion();
     void setBrakeSource(bool &source, bool active);
 
     // Last three accepted samples, seeded from the first sample after a timeout.
@@ -117,6 +123,7 @@ private:
     int m_speed = 0;
     int m_rpm = 0;
     bool m_motionValid = false;
+    bool m_motionFresh = false;
     bool m_adasBrake = false;
     bool m_ecmBrake = false;
     bool m_blindLeft = false;

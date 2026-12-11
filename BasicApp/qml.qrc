@@ -7,6 +7,8 @@
         <file>qml/Dong_ho.qml</file>
         <file>qml/Vung_sang_cung.qml</file>
         <file>qml/Thong_tin_phia_tren.qml</file>
+        <file>qml/Che_do_hien_thi.qml</file>
+        <file>qml/Quang_duong_mo_phong.qml</file>
         <file>qml/Thong_tin_hanh_trinh.qml</file>
         <file>qml/Canh_duong.qml</file>
         <file>qml/Xe_trung_bay.qml</file>

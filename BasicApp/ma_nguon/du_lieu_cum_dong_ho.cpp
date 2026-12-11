@@ -7,7 +7,7 @@ EcuDataModel::EcuDataModel(QObject *parent) : QObject(parent) {}
 EcuDataSnapshot EcuDataModel::snapshot() const
 {
     EcuDataSnapshot s;
-    s.speed = m_speed; s.rpm = m_rpm; s.motionValid = m_motionValid;
+    s.speed = m_speed; s.rpm = m_rpm; s.motionValid = m_motionValid; s.motionFresh = m_motionFresh;
     s.requestedModes = m_requestedModes;
     s.cc = m_cc; s.acc = m_acc; s.aeb = m_aeb; s.reason = m_reason;
     s.adasBrake = m_adasBrake; s.ecmBrake = m_ecmBrake;
@@ -24,7 +24,7 @@ void EcuDataModel::applySnapshot(const EcuDataSnapshot &s)
     // The receive-side model has already filtered every accepted sample.
     // Do not feed the GUI snapshot through Median3 a second time.
     const EcuDataSnapshot old = snapshot();
-    m_speed = s.speed; m_rpm = s.rpm; m_motionValid = s.motionValid;
+    m_speed = s.speed; m_rpm = s.rpm; m_motionValid = s.motionValid; m_motionFresh = s.motionFresh;
     m_requestedModes = s.requestedModes;
     m_cc = s.cc; m_acc = s.acc; m_aeb = s.aeb; m_reason = s.reason;
     m_adasBrake = s.adasBrake; m_ecmBrake = s.ecmBrake;
@@ -37,6 +37,7 @@ void EcuDataModel::applySnapshot(const EcuDataSnapshot &s)
     if (old.speed != s.speed) emit speedChanged();
     if (old.rpm != s.rpm) emit rpmChanged();
     if (old.motionValid != s.motionValid) emit motionValidChanged();
+    if (old.motionFresh != s.motionFresh) emit motionFreshChanged();
     if (old.requestedModes != s.requestedModes) emit requestedModesChanged();
     if (old.cc != s.cc || old.acc != s.acc || old.aeb != s.aeb || old.reason != s.reason)
         emit adasChanged();
@@ -93,17 +94,19 @@ void EcuDataModel::clearAdasStatus()
 
 void EcuDataModel::setMotion(int speedKmh, int rpm)
 {
-    updateMotion(m_speedFilter.push(speedKmh), m_rpmFilter.push(rpm), true);
+    updateMotion(m_speedFilter.push(speedKmh), m_rpmFilter.push(rpm), true, true);
 }
 
-void EcuDataModel::updateMotion(int speedKmh, int rpm, bool valid)
+void EcuDataModel::updateMotion(int speedKmh, int rpm, bool valid, bool fresh)
 {
     const bool speedUpdated = m_speed != speedKmh;
     const bool rpmUpdated = m_rpm != rpm;
     const bool validityUpdated = m_motionValid != valid;
+    const bool freshnessUpdated = m_motionFresh != fresh;
     m_speed = speedKmh;
     m_rpm = rpm;
     m_motionValid = valid;
+    m_motionFresh = fresh;
 
     // Assign the entire sample before notifying QML.
     if (speedUpdated)
@@ -112,6 +115,8 @@ void EcuDataModel::updateMotion(int speedKmh, int rpm, bool valid)
         emit rpmChanged();
     if (validityUpdated)
         emit motionValidChanged();
+    if (freshnessUpdated)
+        emit motionFreshChanged();
 }
 
 void EcuDataModel::setBrakeSource(bool &source, bool active)
@@ -182,7 +187,13 @@ void EcuDataModel::setFuelCoolant(int fuelPercent, bool fuelValid,
 void EcuDataModel::clearMotion()
 {
     m_speedFilter.initialized = m_rpmFilter.initialized = false;
-    updateMotion(0, 0, false);
+    updateMotion(0, 0, false, false);
+}
+
+void EcuDataModel::markMotionStale()
+{
+    m_speedFilter.initialized = m_rpmFilter.initialized = false;
+    updateMotion(m_speed, m_rpm, m_motionValid, false);
 }
 
 void EcuDataModel::clearAdasBrake()
@@ -226,6 +237,17 @@ void EcuDataModel::clearCoolant()
 void EcuDataModel::clear()
 {
     clearMotion();
+    clearNonMotion();
+}
+
+void EcuDataModel::clearConnection()
+{
+    markMotionStale();
+    clearNonMotion();
+}
+
+void EcuDataModel::clearNonMotion()
+{
     clearAdasBrake();
     clearEcmBrake();
     clearBlindSpots();

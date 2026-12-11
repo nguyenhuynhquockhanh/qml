@@ -11,6 +11,7 @@ Item {
     property real speedVal: 0
     property real rpmVal: 0
     property bool motionValid: false
+    property bool motionFresh: false
     property bool braking: false
     property bool turnLeft: false
     property bool turnRight: false
@@ -30,7 +31,7 @@ Item {
     property int adasReason: -1
     property string driveMode: "Driving"
     property int remainingRange: -1
-    property int odometer: 12580
+    property real odometer: 12580
 
     // qmlscene doc file trong images/; Pi doc anh da cai qua image provider.
     readonly property string imagePrefix: runningOnEglfs
@@ -45,7 +46,7 @@ Item {
         z: 1
         detailRenderScale: root.detailRenderScale
         rpmVal: root.rpmVal
-        motionValid: root.motionValid
+        motionValid: root.motionFresh
     }
 
     Cum_hai_dong_ho {

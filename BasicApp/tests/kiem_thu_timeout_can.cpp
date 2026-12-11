@@ -22,7 +22,11 @@ void require(bool condition, const char *message)
 void waitMs(int ms)
 {
     QEventLoop loop;
-    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    QTimer timer;
+    timer.setTimerType(Qt::PreciseTimer);
+    timer.setSingleShot(true);
+    QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
+    timer.start(ms);
     loop.exec();
 }
 bool logged(const QString &text)
@@ -71,7 +75,14 @@ public:
         require(worker.m_model->motionValid(), "Error notification must not erase fresh motion");
         receive(0x021, {0xFF, 0xFF});
         waitMs(420);
-        require(!worker.m_model->motionValid(), "Invalid motion must not renew freshness");
+        require(!worker.m_model->motionFresh() && worker.m_model->motionValid()
+                && worker.m_model->speed() == 78 && worker.m_model->rpm() == 90,
+                "Short gap must mark stale but retain the last displayed speed/RPM");
+        EcuDataSnapshot held;
+        quint64 revision = 0;
+        require(buffer.take(held, revision) && held.motionValid && !held.motionFresh
+                && held.speed == 78 && held.rpm == 90,
+                "GUI buffer must contain the held numbers and independent freshness");
         require(logged("id=021") && logged("rejected= 1") && logged("ff ff"),
                 "Timeout must identify rejected payload");
         waitMs(170);
@@ -85,6 +96,7 @@ public:
         receive(0x021, {27, 240});
         receive(0x070, {63, 81});
         require(worker.m_model->accState() == 2 && worker.m_model->motionValid()
+                && worker.m_model->motionFresh()
                 && worker.m_model->speed() == 240 && worker.m_model->fuelValid(),
                 "Fresh ACC/motion/fuel must recover without restarting app");
         // Du lieu da vao socket nhung khong co callback QSocketNotifier.
@@ -108,6 +120,15 @@ public:
         worker.serviceReceive();
         require(worker.m_fd == -1 && logged("reopening receive socket"),
                 "Silent socket must close and attempt a fresh bind");
+        require(worker.m_model->motionValid() && !worker.m_model->motionFresh()
+                && worker.m_model->speed() == 240 && worker.m_motionDisplayTimer.isActive(),
+                "Socket reconnect must preserve the bounded display hold, without freshness");
+        // Doi timer giu so that (5 giay), khong rut ngan timeout trong production.
+        waitMs(motionDisplayHoldMs + 50);
+        require(!worker.m_model->motionValid() && !worker.m_model->motionFresh(),
+                "Extended outage must expire held numbers instead of faking live speed");
+        require(buffer.take(held, revision) && !held.motionValid && !held.motionFresh,
+                "Display expiry must be published even while the socket is closed");
         ::close(sockets[1]);
     }
 };
@@ -118,5 +139,5 @@ int main(int argc, char **argv)
     const auto previous = qInstallMessageHandler(capture);
     CanTelemetryWorkerTest::run();
     qInstallMessageHandler(previous);
-    std::puts("PASS CAN receive: live capture, expiry, CC/ACC recovery, missed-notifier backup, silent-socket reopen");
+    std::puts("PASS CAN receive: short-gap hold, 5s expiry, fresh recovery, buffer, reconnect, backup read");
 }

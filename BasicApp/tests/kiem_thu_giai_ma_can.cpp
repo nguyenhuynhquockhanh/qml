@@ -175,6 +175,15 @@ int main(int argc, char *argv[])
 
     CHECK(decoder.applyFrame(makeFrame(0x051, {4, 0, 0, 5, 32, 2, 0, 14})) == Kind::AdasStatus);
     CHECK(model.adasReason() == 14);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {4, 0, 2, 2, 5, 50, 50, 0})) == Kind::AdasStatus);
+    CHECK(model.accState() == 2 && model.aebState() == 2);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {4, 0, 2, 3, 0x80, 50, 50, 0})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {4, 0, 2, 3, 2, 241, 50, 8})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {4, 0, 2, 3, 2, 50, 255, 8})) == Kind::Ignored);
+    CHECK(decoder.applyFrame(makeFrame(0x051, {4, 0, 2, 3, 2, 50, 0, 15})) == Kind::Ignored);
+    CHECK(model.accState() == 2 && model.aebState() == 2); // rejected frames cannot manufacture AEB.
+    CHECK(decoder.applyFrame(makeFrame(0x051, {4, 0, 8, 3, 2, 50, 0, 8})) == Kind::AdasStatus);
+    CHECK(model.aebState() == 3); // real emergency still reaches the UI immediately.
 
     CHECK(decoder.applyFrame(makeFrame(0x040, {0})) == Kind::Ignored);
     CHECK(decoder.applyFrame(makeFrame(0x050, {6})) == Kind::RequestedMode);
@@ -275,6 +284,19 @@ int main(int argc, char *argv[])
     CHECK(!displayed.fuelValid() && !displayed.coolantValid());
     CHECK(!displayed.braking() && !displayed.hazard() && !displayed.frontWarning());
     CHECK(displayed.requestedModes() == -1 && displayed.accState() == -1);
+
+    EcuDataModel continuity;
+    continuity.setMotion(100, 200);
+    continuity.markMotionStale();
+    displayed.applySnapshot(continuity.snapshot());
+    CHECK(displayed.motionValid() && !displayed.motionFresh()
+          && displayed.speed() == 100 && displayed.rpm() == 200);
+    continuity.setMotion(42, 120); // first resumed sample reseeds the median.
+    displayed.applySnapshot(continuity.snapshot());
+    CHECK(displayed.motionFresh() && displayed.speed() == 42 && displayed.rpm() == 120);
+    continuity.clearConnection();
+    displayed.applySnapshot(continuity.snapshot());
+    CHECK(displayed.motionValid() && !displayed.motionFresh() && displayed.speed() == 42);
 
     qInfo() << "Cluster CAN protocol tests passed";
     return 0;

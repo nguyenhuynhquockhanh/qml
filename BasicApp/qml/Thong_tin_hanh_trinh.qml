@@ -6,7 +6,7 @@ Item {
     height: 600
     property string driveMode: "Driving"
     property int remainingRange: -1
-    property int odometer: 12580
+    property real odometer: 12580
     property real detailRenderScale: 2
 
     Text {
@@ -88,16 +88,18 @@ Item {
         }
 
         Text {
+            id: odometerValue
             x: 38
             y: 1
-            text: root.odometer
+            text: root.odometer.toFixed(1)
             color: "#eef3f6"
             font.pixelSize: 23
             font.weight: Font.Medium
         }
 
         Text {
-            x: 118
+            anchors.left: odometerValue.right
+            anchors.leftMargin: 7
             y: 9
             text: "km"
             color: "#9caeb9"

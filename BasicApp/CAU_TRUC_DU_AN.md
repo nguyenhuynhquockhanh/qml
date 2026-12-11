@@ -19,6 +19,8 @@ giu cua so 1024x600, ti le hien thi va cac gia tri dua vao giao dien.
 | `qml/Nen_cum_dong_ho.qml`, `qml/Vien_cum_dong_ho.qml` | Nen radial shader GPU va khung anh texture. |
 | `qml/Canh_duong.qml`, `qml/Xe_trung_bay.qml` | Duong phoi canh shader GPU, vach chay Rectangle va anh xe texture. |
 | `qml/Thong_tin_phia_tren.qml`, `qml/Thong_tin_hanh_trinh.qml` | Gio, ngay, trang thai CC/ACC/AEB, tam chay va ODO. |
+| `qml/Che_do_hien_thi.qml` | Chon nhan CC/ACC/AEB, uu tien phanh khan cap, debounce va giu nhan qua khoang hut ngan. Khong dieu khien motor. |
+| `qml/Quang_duong_mo_phong.qml` | Tich phan km/h theo thoi gian cho ODO; dung khi du lieu chuyen dong cu/xe dung, reset khi mo app. |
 | `qml/Den_tin_hieu.qml`, `qml/Xi_nhan.qml`, `qml/Canh_bao_nhap_nhay.qml`, `qml/Cum_bieu_tuong_canh_bao.qml` | Xi nhan, diem mu va cac icon canh bao. |
 | `images/`, `fonts/` | Tai nguyen dang su dung; `images.qrc` nhung ca PNG goc va pixel da chuan bi de binary luon co du anh tren Pi. |
 

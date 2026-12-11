@@ -26,6 +26,7 @@ Window {
     readonly property real speedVal: hasTelemetry ? ecuTelemetry.speed : 0
     readonly property real rpmVal: hasTelemetry ? ecuTelemetry.rpm : 0
     readonly property bool motionValid: hasTelemetry && ecuTelemetry.motionValid
+    readonly property bool motionFresh: hasTelemetry && ecuTelemetry.motionFresh
     readonly property bool braking: hasTelemetry && ecuTelemetry.braking
     readonly property bool turnLeft: hasTelemetry && ecuTelemetry.turnLeft
     readonly property bool turnRight: hasTelemetry && ecuTelemetry.turnRight
@@ -42,7 +43,11 @@ Window {
     readonly property int remainingRange: fuelValid
         ? Math.round(fuelPercent * tankLiters / fuelLitersPer100Km)
         : -1
-    property int odometer: 12580
+    Quang_duong_mo_phong {
+        id: trip
+        speedKmh: window.speedVal
+        motionFresh: window.motionFresh
+    }
 
     Timer {
         interval: 1000
@@ -61,6 +66,7 @@ Window {
         speedVal: window.speedVal
         rpmVal: window.rpmVal
         motionValid: window.motionValid
+        motionFresh: window.motionFresh
         braking: window.braking
         turnLeft: window.turnLeft
         turnRight: window.turnRight
@@ -80,6 +86,6 @@ Window {
         adasReason: window.hasTelemetry ? ecuTelemetry.adasReason : -1
         driveMode: window.driveMode
         remainingRange: window.remainingRange
-        odometer: window.odometer
+        odometer: trip.totalKm
     }
 }
