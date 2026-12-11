@@ -11,6 +11,8 @@ Lần mất toàn bộ CAN sau khi đảo ga ngày 11/12/2026 đã đọc trực
 MCP2515 về Configuration (`CANSTAT=80`, `CANCTRL=87`, timing/interrupt=0),
 trong khi driver vẫn báo Listen-only. Xem [bằng chứng và giới hạn kết luận](CHAN_DOAN_MAT_CAN_20261211.md).
 Đổi EMA không thay cho việc xử lý nguyên nhân chip mất cấu hình.
+Lần lỗi 18:10 cùng ngày là driver báo BUS-OFF và chip báo Sleep, timing vẫn còn;
+xem [phép kiểm tra BUS-OFF riêng](CHAN_DOAN_BUSOFF_20261211.md). Không gộp hai trạng thái này.
 
 | ID | Node phát | DLC / dữ liệu | Hiển thị | Hết hạn sau |
 | --- | --- | --- | --- | ---: |

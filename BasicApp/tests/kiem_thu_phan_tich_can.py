@@ -68,6 +68,28 @@ class AnalysisTest(unittest.TestCase):
             self.assertEqual(len(result['host_mode_or_timing_writes']), 2)
             self.assertEqual(result['CANSTAT_read_values'], {'80': 1})
 
+    def test_busoff_reads_and_transmit_commands(self):
+        transfers = [(1, '03-2c-00-00', '00-00-80-20'),
+                     (2, '03-2c-00-00', '00-00-80-00'),
+                     (3, '03-30-00', '00-00-20'),
+                     (4, '05-40-ff-00', '00-00-00-00'),
+                     (5, '40-04-20', '00-00-00'),
+                     (6, '81', '00'),
+                     (7, '41-20', '00-00'),
+                     (8, '45-20', '00-00'),
+                     (9, '46', '00'),
+                     (10, '80', '00')]
+        with tempfile.TemporaryDirectory() as folder:
+            trace = Path(folder) / 'spi.txt'
+            trace.write_text(''.join(f'task [000] {t}.000000: spi_transfer_stop: '
+                                     f'spi0.0 p len={len(tx.split("-"))} '
+                                     f'tx=[{tx}] rx=[{rx}]\n' for t, tx, rx in transfers))
+            result = analysis.trace_report(trace, [])
+            self.assertEqual(result['EFLG_TXBO_read_observations'],
+                             [{'mono_s': 1.0, 'CANINTF': '80', 'EFLG': '20'}])
+            self.assertEqual([x['mono_s'] for x in result['host_transmit_buffer_or_RTS_commands']],
+                             [5.0, 6.0, 7.0, 8.0])
+
 
 if __name__ == '__main__':
     unittest.main()

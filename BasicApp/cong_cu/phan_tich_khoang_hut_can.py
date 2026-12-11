@@ -76,6 +76,7 @@ def trace_report(path, frames):
     intf, eflg = Counter(), Counter()
     canstat = Counter()
     resets, configuration_writes = [], []
+    txbo_reads, transmit_commands = [], []
     violations = 0
     for line in Path(path).read_text().splitlines():
         match = TRANSFER.search(line)
@@ -86,6 +87,8 @@ def trace_report(path, frames):
         rx = bytes.fromhex(rx_hex.replace('-', ' '))
         if tx and tx[0] == 0xC0:
             resets.append({'mono_s': float(_timestamp), 'tx': tx.hex(' ')})
+        if tx and (0x40 <= tx[0] <= 0x45 or 0x81 <= tx[0] <= 0x87):
+            transmit_commands.append({'mono_s': float(_timestamp), 'tx': tx.hex(' ')})
         if len(tx) >= 3 and tx[0] in (0x02, 0x05) \
                 and (tx[1] == 0x0F or 0x28 <= tx[1] <= 0x2B):
             configuration_writes.append({'mono_s': float(_timestamp), 'tx': tx.hex(' ')})
@@ -94,6 +97,9 @@ def trace_report(path, frames):
         if tx[:2] == b'\x03\x2c' and len(rx) >= 4:
             intf[rx[2]] += 1
             eflg[rx[3]] += 1
+            if rx[3] & 0x20:
+                txbo_reads.append({'mono_s': float(_timestamp),
+                                   'CANINTF': f'{rx[2]:02X}', 'EFLG': f'{rx[3]:02X}'})
         if tx and tx[0] in (0x90, 0x94) and len(rx) == 14:
             decoded = decode_rx_buffer(rx)
             sequence.append(key(decoded))
@@ -120,6 +126,10 @@ def trace_report(path, frames):
         'CANINTF_read_values': {f'{k:02X}': v for k, v in sorted(intf.items())},
         'EFLG_read_values': {f'{k:02X}': v for k, v in sorted(eflg.items())},
         'CANSTAT_read_values': {f'{k:02X}': v for k, v in sorted(canstat.items())},
+        'EFLG_TXBO_read_observations': txbo_reads,
+        'host_transmit_buffer_or_RTS_commands': transmit_commands,
+        'TXBO_note': 'Latched-bit observations, not independent bus-off events. '
+                     'Confirm register state and SPI signal integrity before attributing the cause.',
         'host_SPI_RESET_commands': resets,
         'host_mode_or_timing_writes': configuration_writes,
         'reset_note': 'These are intended host SPI bytes. No recorded C0 does not '
