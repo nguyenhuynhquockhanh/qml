@@ -87,14 +87,19 @@ chi tiết, giữ nguyên tâm và logic nháy. Hazard/cảnh báo trước gi�
 `qml/Gia_tri_hien_thi_muot.qml` tạo giá trị trình bày riêng cho mỗi đồng hồ.
 `Dong_ho.qml` dùng cùng `displayedValue` cho số giữa và tiến độ cung sáng,
 thay vì lấy thẳng mẫu CAN. Bản v8 thay `SmoothedAnimation` bằng bộ lọc trung bình
-mũ (EMA) chạy mỗi 16 ms, độc lập nhịp CAN:
+mũ (EMA) chạy mỗi 16 ms, độc lập nhịp CAN. Speed được đặt trọng số mới 0.05
+trong `qml/Cum_hai_dong_ho.qml` để số/cung tăng chậm hơn; RPM giữ mặc định 0.10:
 
 ```text
-y = 0,90 × y_cũ + 0,10 × giá_trị_đích
+Speed: y = 0,95 × y_cũ + 0,05 × giá_trị_đích
+RPM:   y = 0,90 × y_cũ + 0,10 × giá_trị_đích
 ```
 
-`newSampleWeight=0.10` là trọng số mới, trọng số cũ luôn bằng `1-newSampleWeight`.
-Giảm xuống `0.05` để dùng 95% cũ + 5% mới, mượt hơn và phản ứng chậm hơn.
+`newSampleWeight` là trọng số mới, trọng số cũ luôn bằng `1-newSampleWeight`.
+Đồng hồ speed override 0.05 qua alias của `Dong_ho.qml`; muốn chỉnh riêng speed
+thì sửa dòng `newSampleWeight` trong phần `speedGauge` ở `Cum_hai_dong_ho.qml`.
+Với bước nhảy giữ nguyên đích, speed đạt 90% đích sau khoảng 0,72 giây,
+RPM sau khoảng 0,35 giây. Giảm trọng số mới nữa sẽ mượt hơn và phản ứng chậm hơn.
 Giá trị lưu bằng số thực, chỉ làm tròn khi vẽ chữ. Không tăng độ phân giải
 Canvas hay nhân số nguyên để làm mượt.
 

@@ -5,6 +5,7 @@ Item {
 
     property real value: 0
     property bool valueValid: false
+    property alias newSampleWeight: presentation.newSampleWeight
     property real minValue: 0
     property real maxValue: 240
     property real majorStep: 20

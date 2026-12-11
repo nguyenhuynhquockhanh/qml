@@ -239,8 +239,8 @@ int main(int argc, char **argv)
         const double rpm = rpmGauge->property("displayedValue").toDouble();
         require(speed >= previousSpeed && speed - previousSpeed < 60 && speed < 240,
                 "Full-throttle sweep must traverse intermediate readings without a large step");
-        require(std::abs(speed / 240 - rpm / 300) < 0.02,
-                "RPM and speed must follow the same normalized sweep timing");
+        require(speed / 240 <= rpm / 300 + 0.02,
+                "Speed must respond more slowly than RPM after the same normalized step");
         require(std::abs(speedGauge->property("progress").toDouble() - speed / 240) < 0.000001,
                 "Arc must use the same displayed value as the gauge number");
         require(speedLabel->property("text").toString() == QString::number(speed, 'f', 0),
@@ -248,7 +248,9 @@ int main(int argc, char **argv)
         previousSpeed = speed;
     }
     require(previousSpeed > 0, "Gauge animation must actually move");
-    waitMs(900);
+    require(rpmGauge->property("displayedValue").toDouble() / 300 - previousSpeed / 240 > 0.10,
+            "Speed must have noticeably more smoothing than the unchanged RPM gauge");
+    waitMs(2200);
     require(speedGauge->property("displayedValue").toDouble() == 240
             && rpmGauge->property("displayedValue").toDouble() == 300,
             "A held full-scale target must reach the exact reading");
@@ -279,7 +281,7 @@ int main(int argc, char **argv)
     gauges->setProperty("speedValid", true);
     require(speedGauge->property("displayedValue").toDouble() == frozenAt,
             "Recovery must resume from the previous displayed value");
-    waitMs(1100);
+    waitMs(2000);
     require(speedGauge->property("displayedValue").toDouble() == 123,
             "Recovered valid target must settle exactly");
 
@@ -296,8 +298,8 @@ int main(int argc, char **argv)
                 "Repeated targets must advance the presentation without reversing or overshooting");
         previousSpeed = speed;
     }
-    require(previousSpeed > 180, "Continuous CAN updates must not restart easing and stall the sweep");
-    waitMs(900);
+    require(previousSpeed > 160, "Continuous CAN updates must not restart easing and stall the sweep");
+    waitMs(2200);
     require(speedGauge->property("displayedValue").toDouble() == 240,
             "The last target in a rapid stream must settle exactly");
 

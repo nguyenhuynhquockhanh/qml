@@ -32,6 +32,7 @@ Item {
         minorTicksPerStep: 4
         value: root.speedVal
         valueValid: root.speedValid
+        newSampleWeight: 0.05 // Speed: 95% cu + 5% moi, len so cham hon.
         titleText: ""
         unitText: "km/h"
         accentColor: "#79d5ef"
