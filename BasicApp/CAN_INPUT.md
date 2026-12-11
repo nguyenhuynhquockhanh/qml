@@ -182,6 +182,115 @@ Neu ca doc du phong cung khong co du lieu trong 2 giay thi dong/mo lai
 socket doc. Co che nay khong down/up can0, khong doi bitrate/listen-only,
 khong phat frame. Khi nhan binh thuong moi 50 ms, watchdog khong can doc.
 
+## Loi chan INT da xac minh tren Pi ngay 11/12/2026
+
+Ket noi thuc te: MCP2515 INT o chan vat ly 18 (BCM24), nhung
+`/boot/firmware/config.txt` dang dung
+`dtoverlay=mcp2515-can0,oscillator=8000000,interrupt=25`.
+Device tree dang chay cung chi IRQ level-low tai BCM25 (cells `25 8`).
+
+| Chan vat ly tren header Pi 4 | Ten BCM | Y nghia trong phien debug |
+| --- | --- | --- |
+| 15 | GPIO22 | Khong phai chan vat ly 18 |
+| 18 | GPIO24 | Noi INT ban dau |
+| 22 | GPIO25 | Chan overlay dang yeu cau; nguoi dung chon chuyen INT den day |
+
+Bang chung truoc khi sua day: GPIO25 input/pull-down luon low; bo dem IRQ
+spi0.0 vuot 73 trieu trong khi RX chi khoang 43 nghin packet; thread
+`irq/59-spi0.0` gan 100% CPU, con BasicApp va CAN receive khoang 0.3%/0.1%.
+Day la bao ngat o duong driver/GPIO, khong phai UI tu quyet dinh tach khoi CAN.
+
+Phep thu A/B khong reset can0: doi GPIO25 sang pull-up lam chan hi, IRQ
+dung va candump dung; tra pull-down thi IRQ tang lien tuc va frame lai
+duoc doc. Khi GPIO25 pull-up (driver khong doc), GPIO24 low ke ca khi bat
+pull-up; khi driver doc het buffer, GPIO24 hi. Ket qua nay xac nhan tin hieu
+INT thuc nam o GPIO24, trong khi kernel dang nghe GPIO25. Cac pull da duoc
+tra ve trang thai ban dau sau khi do.
+
+Nguoi dung da chon chuyen day INT sang chan vat ly 22/BCM25. Giu overlay
+interrupt=25; khong doi dong thoi ca day va overlay. Neu can giu day o chan
+vat ly 18 thi phuong an khac la interrupt=24 va reboot de ap dung.
+Sau khi sua, IRQ phai tang theo luu luong frame thay vi hang chuc nghin lan
+moi giay. Khi nghe dung INT, mo lai socket khong con la cach thay the cho
+viec xu ly ngat phan cung.
+
+Ngoai ra, luc SSH vao Pi, `ip -details` chua co co LISTEN-ONLY va
+`cau_hinh_can0.service` chua duoc cai. Da cai va enable/start service nay;
+da xac nhan `can <LISTEN-ONLY>` va service enabled/active tren Pi.
+Thay doi nay tach biet voi loi chan INT; bat listen-only mot minh khong
+sua duoc IRQ dang noi sai GPIO.
+
+### Do sau khi chuyen INT va reboot
+
+Da do truc tiep 300.07 giay voi BasicApp dang chay va mot bo nhan doc lap:
+
+| Chi so | Ket qua |
+| --- | --- |
+| Mode sau reboot | LISTEN-ONLY, ERROR-ACTIVE; service tu active |
+| RX packets tang | 31,068 |
+| IRQ spi0.0 tang | 31,056; khong con bao ngat hang chuc nghin lan/giay |
+| RX errors/dropped/overrun tang trong lan do | 0/0/0 |
+| Khoang mat toan bo data doc lap >=2 giay | Khong ghi nhan |
+| CPU thread IRQ sau sua day | Khoang 0.6%, truoc do gan 100% |
+| Tuoi queue theo timestamp kernel | 0.023..70.406 ms |
+
+KHONG the ket luan tat ca da on: 021 van co gap toi 1,499.89 ms, 051 toi
+3,503.22 ms va 070 toi 11,599.69 ms, vuot gioi han freshness cua Cluster.
+Capture co ID ngoai giao thuc 1888e1e nhu 000/100/110/510 va mau 050#21,
+050#CC khong hop le. Da doi chieu bang candump goc: trong 2,000 frame
+kiem tra tiep theo cung thay 100#00, nen khong chi la loi parser Python.
+051 co ca CC ACTIVE va AEB BRAKING/RECOVERY/FAULT trong lan do; chua ghi
+nhan ACC ACTIVE. Cac mau FAULT ly do SPEED TIMEOUT/PEDAL TIMEOUT la du lieu
+do ADAS phat, khac voi dong ADAS OFFLINE do Cluster tu danh dau het han.
+
+Loi INT da duoc sua va da het bao ngat, nhung tinh toan ven/chu ky tung ID
+van can dieu tra tiep. So dem loi bang 0 o listen-only khong chung minh
+duong CAN khong nhieu (error counters cua MCP2515 bi deactivate trong mode
+nay); SPI transaction errors=0 cung khong kiem chung tung bit da doc dung.
+Chua phan biet duoc loi doc SPI, tin hieu tren bus hay frame tu node phat.
+
+SPI hien van 10 MHz theo device tree. Da de xuat A/B 1 MHz, nhung nguoi
+dung chon CHUA reboot/CHUA thay doi cau hinh, nen khong thuc hien.
+Nguoi dung cho biet MCP2515 cap 3.3 V, IC transceiver da tach nguon cap
+5 V, day SPI khoang 10 cm. Can xac nhan ma IC va muc logic RXD/TXD thuc
+truoc khi ket luan do cach tach nguon. Khong tu doi sample-point, firmware
+motor hoac tat listen-only de thu nghiem trong phien nay.
+
+Tham chieu: [MCP2515 datasheet, muc 10.3](https://www.microchip.com/content/dam/mchp/documents/APID/ProductDocuments/DataSheets/MCP2515-Family-Data-Sheet-DS20001801K.pdf)
+quy dinh listen-only tat phat ACK/error flag va reset/ngung dem error
+counters. Vi vay khong the tu man hinh OFFLINE suy ra chip tu bus-off vi
+nhieu. [Overlay Raspberry Pi](https://github.com/raspberrypi/linux/blob/rpi-6.6.y/arch/arm/boot/dts/overlays/mcp2515-can0-overlay.dts)
+khai bao BCM25, IRQ level-low; can doi chieu voi device tree thuc tren Pi.
+
+## Thu thap bang chung doc lap voi BasicApp
+
+Cong cu `cong_cu/thu_thap_loi_can.py` dung thu vien chuan Python 3 va mo
+mot SocketCAN doc lap. Khong phat frame, khong down/up, khong sua pull GPIO,
+khong ghi thanh ghi MCP2515 hay thay doi firmware. Chay tren Pi:
+
+```sh
+python3 /home/ras/BasicApp/cong_cu/thu_thap_loi_can.py --seconds 600
+```
+
+Cong cu in thu muc ket qua. `frames.jsonl` giu moi frame va timestamp
+kernel/tuoi frame trong queue (neu kernel ho tro), khong phat lai frame cu.
+`timeline.jsonl` ghi RX/errors/drop/IRQ va thread BasicApp moi giay, kem
+device tree, pin INT, trang thai listen-only, kernel log, throttling o dau,
+khi mat data doc lap >=2 giay va luc ket thuc. Sau 15 giay mat data lien tuc
+se chot log; cung co the Ctrl+C ngay luc UI bi loi. Khong reset interface
+truoc khi chot bang chung. Dmesg co the bi gioi han quyen; loi quyen cung
+duoc giu trong ket qua, khong bi thay bang thong tin trong.
+
+`probe_socket_drops` la drop cua cong cu, khong phai drop cua socket BasicApp.
+Timestamp kernel thuoc clock realtime; tuoi queue am/nhay co the do doi gio
+he thong, can doi chieu mono_ns. Nhip hien thi 30/60 FPS khong quy dinh toc
+do SPI hoac chan IRQ. Neu ca socket doc lap ngung nhan, can dieu tra duong
+CAN/SPI/IRQ truoc QML.
+
+```sh
+python3 tests/kiem_thu_thu_thap_can.py
+```
+
 ## ADAS OFFLINE va dong ho hien dau —
 
 `ADAS OFFLINE` la trang thai Cluster khong co mau `051` hop le con hieu luc;
@@ -203,7 +312,8 @@ thay duong driver-to-candump van co du lieu tai thoi diem ghi; chua co bang
 chung ket luan nhieu hay mat toan bus. Ban cu chi reconnect khi socket tra
 loi, nen socket van mo nhung ngung thong bao/nhan co the de UI OFFLINE vo han.
 Doc du phong va reconnect khi im lang bo sung duong phuc hoi cho truong hop
-do. Can log Pi de xac dinh chinh xac diem dung tren thiet bi.
+do. Day la co che phuc hoi, khong phai ket luan nguyen nhan goc. Dieu tra
+truc tiep ngay 11/12 o tren da phat hien lech chan INT va bao ngat.
 
 Bo nhan ghi `CAN data expired` mot lan moi khi mot nhom het han, kem ID,
 gioi han, tuoi frame nhan/giai ma cuoi, tong received/rejected va DLC/payload

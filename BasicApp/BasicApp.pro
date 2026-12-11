@@ -74,7 +74,10 @@ prepared_assets.path = /home/ras/BasicApp/bin/images/da_chuan_bi
 can_service.files = cau_hinh_can0.service
 can_service.path = /home/ras/BasicApp
 
-INSTALLS += target runtime_assets prepared_assets can_service
+can_diagnostics.files = cong_cu/thu_thap_loi_can.py
+can_diagnostics.path = /home/ras/BasicApp/cong_cu
+
+INSTALLS += target runtime_assets prepared_assets can_service can_diagnostics
 
 # Cấu hình Sysroot và Cross-Compiler chuẩn cho Pi 4 (aarch64)
 QMAKE_SYSROOT = /home/khanhne/rpi-qt/sysroot

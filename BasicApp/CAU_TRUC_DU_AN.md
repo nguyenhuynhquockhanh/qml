@@ -8,6 +8,7 @@ giu cua so 1024x600, ti le hien thi va cac gia tri dua vao giao dien.
 | `ma_nguon/cau_hinh_do_hoa.*` | EGLFS KMS/OpenGL ES/basic+vsync; preflight GPU sau QGuiApplication va truoc CAN/QML, kiem tra lai context cua so. |
 | `ma_nguon/nha_cung_cap_anh.*` | Doc pixel premultiplied da chuan bi, tu dung ban nhung trong binary neu file ngoai thieu/hong; nap bat dong bo va cache. |
 | `cong_cu/chuan_bi_anh.cpp` | Cong cu desktop tao anh `.argb` tu PNG; xem `TOI_UU_NAP_ANH.md`. |
+| `cong_cu/thu_thap_loi_can.py` | Bo nhan doc lap chi doc, ghi timestamp kernel, RX/errors/IRQ va trang thai driver de dieu tra mat CAN tren Pi. |
 | `ma_nguon/nguon_du_lieu_can.*` | Thread CAN receive so huu socket, QSocketNotifier, decoder, model nhan va timer timeout/reconnect. GUI lay snapshot moi nhat moi 33 ms. |
 | `ma_nguon/bo_dem_can.h` | Buffer mot snapshot co dinh, mutex bao ve ban sao; ghi de du lieu cu, khong xep hang signal theo tung frame. |
 | `ma_nguon/giai_ma_can.*` | Giai ma phanh `0x010/011`, RPM va km/h `0x021`, sonar `0x030`, yeu cau/trang thai ADAS `0x050/051`, xi nhan `0x060` va nhien lieu/nuoc lam mat `0x070`. |
