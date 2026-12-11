@@ -7,7 +7,7 @@ Item {
     property real detailRenderScale: 2
     property real rpmVal: 0
     property bool motionValid: false
-    property real rateSmoothingMs: 180
+    property real rateSmoothingMs: 300
     property real displayedDashRate: 0
     readonly property real targetDashRate:
         motionValid && isFinite(rpmVal) && rpmVal > 0 ? dashSpacingsPerSecond : 0

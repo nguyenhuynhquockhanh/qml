@@ -20,6 +20,7 @@ Item {
     // Dong ho toc do lon ben trai.
     Dong_ho {
         id: speedGauge
+        objectName: "speedGauge"
         z: 2
         x: 72
         y: 128
@@ -50,6 +51,7 @@ Item {
     // Dong ho vong tua cung kich thuoc va doi xung voi dong ho toc do.
     Dong_ho {
         id: rpmGauge
+        objectName: "rpmGauge"
         z: 2
         x: 608
         y: 128

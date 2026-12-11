@@ -12,6 +12,7 @@ Item {
     property bool swapBlindSides: true
     property real detailRenderScale: 2
     property string imagePrefix: ""
+    readonly property int blindIconSize: 40
     readonly property int turnMask: (turnLeft ? 1 : 0) | (turnRight ? 2 : 0)
     property bool blinkOn: true
 
@@ -51,10 +52,10 @@ Item {
     Canh_bao_nhap_nhay {
         objectName: "blindSpotLeftIndicator"
         z: 16
-        x: 249
-        y: 122
-        width: 28
-        height: 28
+        x: 263 - width / 2
+        y: 136 - height / 2
+        width: root.blindIconSize
+        height: root.blindIconSize
         active: root.swapBlindSides ? root.blindRightActive : root.blindLeftActive
         source: root.imagePrefix + "blind-spot-left.png"
     }
@@ -62,10 +63,10 @@ Item {
     Canh_bao_nhap_nhay {
         objectName: "blindSpotRightIndicator"
         z: 16
-        x: 747
-        y: 122
-        width: 28
-        height: 28
+        x: 761 - width / 2
+        y: 136 - height / 2
+        width: root.blindIconSize
+        height: root.blindIconSize
         active: root.swapBlindSides ? root.blindLeftActive : root.blindRightActive
         source: root.imagePrefix + "blind-spot-right.png"
     }

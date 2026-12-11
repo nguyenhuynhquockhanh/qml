@@ -24,11 +24,21 @@ Item {
     property string subMinText: "E"
     property string subMaxText: "F"
 
+    // So va cung sang cung dung mot gia tri noi suy, khong nhay theo frame CAN.
+    readonly property real displayedValue: presentation.displayedValue
+    Gia_tri_hien_thi_muot {
+        id: presentation
+        targetValue: root.value
+        valueValid: root.valueValid
+        minValue: root.minValue
+        maxValue: root.maxValue
+    }
+
     readonly property real startAngle: -130
     readonly property real sweepAngle: 260
     readonly property real progress: valueValid && maxValue > minValue
                                      ? Math.max(0, Math.min(1,
-                                         (value - minValue) / (maxValue - minValue)))
+                                         (displayedValue - minValue) / (maxValue - minValue)))
                                      : 0
     readonly property real dialSize: Math.min(width, height)
     readonly property real dialRadius: dialSize / 2
@@ -314,8 +324,9 @@ Item {
         spacing: 0
 
         Text {
+            objectName: "gaugeValueLabel"
             anchors.horizontalCenter: parent.horizontalCenter
-            text: root.valueValid ? Number(root.value).toFixed(root.displayDecimals) : "—"
+            text: root.valueValid ? Number(root.displayedValue).toFixed(root.displayDecimals) : "—"
             color: root.valueValid ? "#f7fbff" : "#9aabb8"
             font.pixelSize: root.dialSize * 0.15
             font.weight: Font.DemiBold

@@ -59,7 +59,7 @@ Tốc độ hiệu ứng tăng liên tục theo RPM: `2 × (0,1 + min(RPM, 3000)
 khoảng vạch mỗi giây. Chuyển động dùng giá trị còn hợp lệ để hiển thị (giữ 5 giây),
 không dừng theo freshness 350 ms. Khi RPM thật về 0 hoặc hết hạn giữ số, vạch
 giảm tốc mềm rồi đứng tại pha hiện tại. Đổi RPM không đặt lại pha chuyển động.
-Tốc độ được làm mềm với hằng số thời gian 180 ms và tích phân theo elapsed-time;
+Tốc độ được làm mềm với hằng số thời gian 300 ms và tích phân theo elapsed-time;
 bảy hình chữ nhật nhỏ cập nhật mỗi 16 ms, độc lập nhịp CAN. Nền/viền dùng shader GPU.
 
 Hai ảnh nền trong suốt nằm ở `images/warning-hazard.png` và
@@ -72,7 +72,29 @@ không còn nền đỏ/chi tiết trắng.
 SVG/giấy phép giữ trong `images/`; PNG và ARGB được chuẩn bị trên desktop.
 Hai ô cảnh báo trước/hazard cùng khung 22×22 và opacity 0,78 như icon phanh.
 Ảnh trước hiển thị 18×18 trong khung để cân bằng phần nét thực của ảnh.
-Hai icon điểm mù trên cùng giảm từ 42×42 xuống 28×28, giữ nguyên tâm và logic nháy.
+Hai icon điểm mù trên cùng hiển thị 40×40 (gần mức 42×42 ban đầu) để giữ rõ
+chi tiết, giữ nguyên tâm và logic nháy. Hazard/cảnh báo trước giữ kích thước nhỏ.
+
+## Làm mượt số và cung đồng hồ
+
+`qml/Gia_tri_hien_thi_muot.qml` tạo giá trị trình bày riêng cho mỗi đồng hồ.
+`Dong_ho.qml` dùng cùng `displayedValue` cho số giữa và tiến độ cung sáng,
+thay vì lấy thẳng mẫu CAN. `SmoothedAnimation` của Qt Quick nối tiếp tốc độ
+khi đích thay đổi, nên tăng ga đột ngột vẫn quét qua giá trị trung gian,
+không restart từ 0 hay nhảy ngay lên đích.
+
+`fullScaleTravelMs=800` đặt tốc độ quét theo toàn thang (300 km/h mỗi giây
+cho thang 0–240; 375 RPM mỗi giây cho thang 0–300), `easingMs=160` làm mềm
+đầu/cuối chuyển động. Hai thang có cùng nhịp quét tương đối. Nhả ga dùng
+`SmoothedAnimation.Immediate` để đổi hướng từ vị trí hiện tại, không tiếp tục
+lao lên đích cũ. Qt chạy animation theo nhịp hiển thị, không thêm thread hoặc
+Canvas và không buộc hiệu ứng chờ frame CAN kế tiếp.
+
+Đây chỉ là nội suy hiển thị: decoder, buffer, giá trị RPM/km/h thật và ODO
+không đổi. Khi hết hạn 5 giây, số thành `—` và nội suy dừng ngay; có dữ liệu
+hợp lệ trở lại thì tiếp tục từ vị trí đã giữ. `motionFresh` hết 350 ms không
+restart hiệu ứng. Vạch đường giữ nguyên tốc độ đích của bản v6; hằng số làm mềm
+tăng từ 180 lên 300 ms để khi thốc ga, vạch cũng tăng tốc từ từ hơn.
 
 ## Tầm chạy, giờ và trạng thái ADAS
 
@@ -106,7 +128,8 @@ cuối, QML không xóa số hoặc cung sáng. Vạch đường tiếp tục th
 chỉ ODO dừng theo freshness để không cộng quãng đường từ dữ liệu cũ.
 Đến 5 giây tính từ frame 021 hợp lệ cuối mới xóa thành `—`; gói bị từ chối không
 gia hạn timer. Reconnect socket không xóa sớm số đang giữ và không gia hạn 5 giây.
-Mẫu đầu sau khoảng hụt đặt lại bộ lọc trung vị để hiển thị ngay giá trị mới.
+Mẫu đầu sau khoảng hụt đặt lại bộ lọc trung vị để cập nhật ngay giá trị đích;
+lớp trình bày vẫn quét mượt từ số đang hiển thị tới đích mới.
 Hai mốc nằm ở `staleFastTelemetryMs` và `motionDisplayHoldMs` trong nguồn CAN.
 
 Đo thụ động 45,06 giây trên Pi ngày 11/12/2026, trước khi thay binary: có 4.613

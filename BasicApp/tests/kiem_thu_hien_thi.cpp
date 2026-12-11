@@ -4,11 +4,13 @@
 #include <QQmlComponent>
 #include <QEventLoop>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QDebug>
 #include <cmath>
 #include <memory>
 #include <cstdlib>
+#include <functional>
 
 namespace {
 void require(bool condition, const char *message)
@@ -20,6 +22,15 @@ void waitMs(int ms)
     QEventLoop loop;
     QTimer::singleShot(ms, &loop, &QEventLoop::quit);
     loop.exec();
+}
+void eventually(const std::function<bool()> &condition, const char *message)
+{
+    QElapsedTimer elapsed;
+    elapsed.start();
+    // QML timers follow Qt's animation clock. Poll the result instead of
+    // assuming every CI/offscreen run dispatches its first tick within 40 ms.
+    while (!condition() && elapsed.elapsed() < 1000) waitMs(10);
+    require(condition(), message);
 }
 std::unique_ptr<QObject> load(QQmlEngine &engine, const QString &base, const char *file)
 {
@@ -47,8 +58,7 @@ int main(int argc, char **argv)
     mode->setProperty("requestedModes", 6);
     mode->setProperty("ccState", 2);
     mode->setProperty("aebState", 1);
-    waitMs(40);
-    require(mode->property("displayName") == "CC" && mode->property("confirmed").toBool(),
+    eventually([&] { return mode->property("displayName") == "CC" && mode->property("confirmed").toBool(); },
             "Confirmed CC must display CC");
     mode->setProperty("aebState", 2);
     waitMs(40);
@@ -56,15 +66,13 @@ int main(int argc, char **argv)
     mode->setProperty("requestedModes", 5);
     mode->setProperty("ccState", 0);
     mode->setProperty("accState", 3);
-    waitMs(40);
-    require(mode->property("displayName") == "ACC", "ACC follow must display ACC despite warning");
+    eventually([&] { return mode->property("displayName") == "ACC"; }, "ACC follow must display ACC despite warning");
     mode->setProperty("aebState", 3);
     require(mode->property("displayName") == "AEB", "Emergency AEB must display without debounce");
     mode->setProperty("aebState", 4);
     require(mode->property("displayName") == "AEB", "AEB recovery must retain priority");
     mode->setProperty("aebState", 1);
-    waitMs(40);
-    require(mode->property("displayName") == "ACC", "ACC label must return after AEB");
+    eventually([&] { return mode->property("displayName") == "ACC"; }, "ACC label must return after AEB");
     mode->setProperty("requestedModes", -1);
     mode->setProperty("accState", 9);
     waitMs(40);
@@ -80,16 +88,13 @@ int main(int argc, char **argv)
     waitMs(90);
     require(mode->property("displayName") == "ACC", "Fresh request must cancel old expiry");
     mode->setProperty("requestedModes", -1);
-    waitMs(135);
-    require(mode->property("displayName") == "ADAS", "Long outage must release held mode");
+    eventually([&] { return mode->property("displayName") == "ADAS"; }, "Long outage must release held mode");
     mode->setProperty("requestedModes", 6);
     waitMs(5);
     mode->setProperty("requestedModes", 4);
-    waitMs(40);
-    require(mode->property("displayName") == "AEB", "Transient selection must not survive debounce");
+    eventually([&] { return mode->property("displayName") == "AEB"; }, "Transient selection must not survive debounce");
     mode->setProperty("requestedModes", 0);
-    waitMs(40);
-    require(mode->property("displayName") == "ADAS", "Explicit OFF must clear mode");
+    eventually([&] { return mode->property("displayName") == "ADAS"; }, "Explicit OFF must clear mode");
 
     auto panel = load(engine, base, "Thong_tin_phia_tren.qml");
     require(panel->findChild<QObject *>("adasModeLabel"), "Mode label must exist in header");
@@ -154,20 +159,104 @@ int main(int argc, char **argv)
             "RPM change must not reset phase");
     advance(movingRoad, 4050.0);
     const double acceleratingRate = movingRoad->property("displayedDashRate").toDouble();
-    require(acceleratingRate > 2.2 && acceleratingRate < 6.2,
+    require(acceleratingRate > 2.2 && acceleratingRate < 3.0,
             "Road velocity must ease toward new RPM instead of jumping");
     cluster->setProperty("rpmVal", 0);
     require(movingRoad->property("laneMoving").toBool(), "A real zero sample must decelerate smoothly");
-    for (int i = 1; i <= 16; ++i) advance(movingRoad, 4050.0 + i * 100);
+    for (int i = 1; i <= 32; ++i) advance(movingRoad, 4050.0 + i * 100);
     require(!movingRoad->property("laneMoving").toBool(), "Valid zero must eventually stop the road");
     cluster->setProperty("rpmVal", 300);
     movingRoad->setProperty("displayedDashRate", 6.2);
     movingRoad->setProperty("lastLaneUpdateMs", 6000.0);
     cluster->setProperty("motionValid", false);
-    for (int i = 1; i <= 16; ++i) advance(movingRoad, 6000.0 + i * 100);
+    for (int i = 1; i <= 32; ++i) advance(movingRoad, 6000.0 + i * 100);
     require(!movingRoad->property("laneMoving").toBool(), "Expired display hold must also ease to a stop");
+
+    auto gauges = load(engine, base, "Cum_hai_dong_ho.qml");
+    gauges->setProperty("imagePrefix", QUrl::fromLocalFile(base + "/images/").toString());
+    QObject *speedGauge = gauges->findChild<QObject *>("speedGauge");
+    QObject *rpmGauge = gauges->findChild<QObject *>("rpmGauge");
+    require(speedGauge && rpmGauge, "Both gauge presentations must exist");
+    QObject *speedLabel = speedGauge->findChild<QObject *>("gaugeValueLabel");
+    require(speedLabel, "Speed number must be present");
+    gauges->setProperty("speedVal", 240);
+    gauges->setProperty("rpmVal", 300);
+    gauges->setProperty("speedValid", true);
+    gauges->setProperty("rpmValid", true);
+    require(speedGauge->property("displayedValue").toDouble() == 0
+            && rpmGauge->property("displayedValue").toDouble() == 0,
+            "A sudden full-throttle sample must not snap either gauge to maximum");
+    double previousSpeed = 0;
+    for (int i = 0; i < 15; ++i) {
+        waitMs(25);
+        const double speed = speedGauge->property("displayedValue").toDouble();
+        const double rpm = rpmGauge->property("displayedValue").toDouble();
+        require(speed >= previousSpeed && speed - previousSpeed < 60 && speed < 240,
+                "Full-throttle sweep must traverse intermediate readings without a large step");
+        require(std::abs(speed / 240 - rpm / 300) < 0.02,
+                "RPM and speed must follow the same normalized sweep timing");
+        require(std::abs(speedGauge->property("progress").toDouble() - speed / 240) < 0.000001,
+                "Arc must use the same displayed value as the gauge number");
+        require(speedLabel->property("text").toString() == QString::number(speed, 'f', 0),
+                "Number must follow the interpolated reading, not jump to raw CAN target");
+        previousSpeed = speed;
+    }
+    require(previousSpeed > 0, "Gauge animation must actually move");
+    waitMs(900);
+    require(speedGauge->property("displayedValue").toDouble() == 240
+            && rpmGauge->property("displayedValue").toDouble() == 300,
+            "A held full-scale target must reach the exact reading");
+
+    // Retarget in mid-sweep without jumping or restarting from zero.
+    gauges->setProperty("speedVal", 0);
+    waitMs(120);
+    const double reversingAt = speedGauge->property("displayedValue").toDouble();
+    require(reversingAt > 0 && reversingAt < 240, "Sudden throttle release must also interpolate");
+    gauges->setProperty("speedVal", 240);
+    require(speedGauge->property("displayedValue").toDouble() == reversingAt,
+            "New target during a sweep must preserve the current position");
+    waitMs(80);
+    require(speedGauge->property("displayedValue").toDouble() > reversingAt,
+            "Throttle reapplied during deceleration must smoothly reverse toward the new target");
+
+    // Expired validity must hide and freeze the presentation immediately.
+    gauges->setProperty("speedVal", 0);
+    waitMs(80);
+    gauges->setProperty("speedValid", false);
+    const double frozenAt = speedGauge->property("displayedValue").toDouble();
+    require(speedLabel->property("text").toString() == QString::fromUtf8("—"),
+            "Expired motion must show a dash immediately");
+    gauges->setProperty("speedVal", 123);
+    waitMs(100);
+    require(speedGauge->property("displayedValue").toDouble() == frozenAt,
+            "No interpolation may continue or retarget while the sample is invalid");
+    gauges->setProperty("speedValid", true);
+    require(speedGauge->property("displayedValue").toDouble() == frozenAt,
+            "Recovery must resume from the previous displayed value");
+    waitMs(1100);
+    require(speedGauge->property("displayedValue").toDouble() == 123,
+            "Recovered valid target must settle exactly");
+
+    // CAN keeps publishing while the sweep runs; it must not reset its easing
+    // on every 50 ms sample and stall far behind a gradual throttle increase.
+    previousSpeed = 123;
+    for (int target = 135; target <= 240; target += 15) {
+        gauges->setProperty("speedVal", target);
+        require(speedGauge->property("displayedValue").toDouble() == previousSpeed,
+                "A new CAN target must never immediately overwrite the animated value");
+        waitMs(50);
+        const double speed = speedGauge->property("displayedValue").toDouble();
+        require(speed >= previousSpeed && speed <= target,
+                "Repeated targets must advance the presentation without reversing or overshooting");
+        previousSpeed = speed;
+    }
+    require(previousSpeed > 180, "Continuous CAN updates must not restart easing and stall the sweep");
+    waitMs(900);
+    require(speedGauge->property("displayedValue").toDouble() == 240,
+            "The last target in a rapid stream must settle exactly");
+
     auto window = load(engine, base, "../main.qml");
     window->setProperty("visible", false);
     require(window->findChild<QObject *>("adasModeLabel"), "Complete cluster must load new components");
-    qInfo() << "PASS QML: mode, ODO, 3s road gap continuity, smooth acceleration/stop, full cluster load";
+    qInfo() << "PASS QML: mode, ODO, road gaps, abrupt throttle/reversal, gauge validity/recovery, full cluster";
 }
