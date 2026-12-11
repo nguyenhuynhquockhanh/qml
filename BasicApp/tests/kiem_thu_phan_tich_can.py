@@ -1,0 +1,57 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+path = Path(__file__).resolve().parents[1] / 'cong_cu/phan_tich_khoang_hut_can.py'
+spec = importlib.util.spec_from_file_location('analysis', path)
+analysis = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(analysis)
+
+
+class AnalysisTest(unittest.TestCase):
+    def test_standard_and_reserved_bits(self):
+        decoded = analysis.decode_rx_buffer(bytes.fromhex('00 04 20 00 00 22 15 b9 00 00 00 00 00 00'))
+        self.assertEqual(analysis.key(decoded), ('021', '00000000', 2, '15b9'))
+        self.assertFalse(decoded['unimplemented_bits_nonzero'])
+        raw = bytearray.fromhex('00 04 24 00 00 82 15 b9 00 00 00 00 00 00')
+        self.assertTrue(analysis.decode_rx_buffer(raw)['unimplemented_bits_nonzero'])
+
+    def test_extended_remote(self):
+        sid, eid = 0x123, 0x2ABCD
+        raw = bytes([0, sid >> 3, ((sid & 7) << 5) | 8 | (eid >> 16),
+                     (eid >> 8) & 255, eid & 255, 0x40, 0, 0, 0, 0, 0, 0, 0, 0])
+        decoded = analysis.decode_rx_buffer(raw)
+        self.assertEqual(decoded['id'], f'{(sid << 18) | eid:03X}')
+        self.assertEqual(decoded['flags'], 'C0000000')
+
+    def test_remote_payload_is_not_data(self):
+        left = {'id': '123', 'flags': '40000000', 'dlc': 8, 'payload': '00' * 8}
+        right = dict(left, payload='ff' * 8)
+        self.assertEqual(analysis.key(left), analysis.key(right))
+
+    def test_timing_uses_kernel(self):
+        frames = [{'id': '021', 'kernel_wall_ns': ms * 1000000, 'mono_ns': 0}
+                  for ms in (0, 50, 650)]
+        result = analysis.timing(frames)['021']
+        self.assertEqual(result['maximum_gap_ms'], 600)
+        self.assertEqual(result['gaps_over_350ms'], 1)
+        self.assertEqual(result['nominal_empty_slots_between_frames'], 11)
+
+    def test_spi_prefix_and_latched_error(self):
+        line = ('irq-1 [000] 1.000000: spi_transfer_stop: spi0.0 a len=14 '
+                'tx=[90-00] rx=[00-04-20-00-00-22-15-b9-00-00-00-00-00-00]\n')
+        status = ('irq-1 [000] 1.000001: spi_transfer_stop: spi0.0 b len=4 '
+                  'tx=[03-2c-00-00] rx=[00-00-80-00]\n')
+        with tempfile.TemporaryDirectory() as folder:
+            trace = Path(folder) / 'spi.txt'
+            trace.write_text(line + status + line + status)
+            result = analysis.trace_report(trace, [{'id': '021', 'dlc': 2, 'payload': '15b9'}])
+            self.assertTrue(result['socket_is_exact_spi_prefix'])
+            self.assertEqual(result['spi_rx_frames'], 2)
+            self.assertEqual(result['MERRF_reads_with_latched_flag'], 2)
+            self.assertEqual(result['unimplemented_bits_nonzero'], 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

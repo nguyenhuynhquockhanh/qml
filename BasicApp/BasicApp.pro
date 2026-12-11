@@ -74,7 +74,10 @@ prepared_assets.path = /home/ras/BasicApp/bin/images/da_chuan_bi
 can_service.files = cau_hinh_can0.service
 can_service.path = /home/ras/BasicApp
 
-can_diagnostics.files = cong_cu/thu_thap_loi_can.py
+can_diagnostics.files = \
+    cong_cu/thu_thap_loi_can.py \
+    cong_cu/ghi_spi_can.py \
+    cong_cu/phan_tich_khoang_hut_can.py
 can_diagnostics.path = /home/ras/BasicApp/cong_cu
 
 INSTALLS += target runtime_assets prepared_assets can_service can_diagnostics

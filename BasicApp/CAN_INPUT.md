@@ -147,6 +147,106 @@ Xăng có vùng đỏ 0–15% phía E, nhiệt độ có vùng đỏ 88–100 °
 Thang đo, bộ lọc và cách giải mã CAN giữ nguyên. Không có ảnh mới hoặc thư viện
 hiệu ứng blur cần cài thêm cho thay đổi này.
 
+## Đo phân biệt SPI và đầu phát 021 ngày 11/12/2026
+
+Phạm vi đã thực hiện: chỉ có Pi/MCP2515; không có bộ CAN thứ hai và người dùng
+không thể nối SWD vào ECM lúc này. Không nạp firmware, không dùng GPIO debug,
+không sửa boot hoặc giao diện. Người dùng đồng ý thử SPI tạm thời và khôi phục
+10 MHz. Các phép đổi pha có ngắt can0 vài giây; kết thúc trả về listen-only,
+125 kbit/s. BasicApp vẫn là tiến trình cũ, chỉ đọc CAN.
+
+### Phép thử SPI A/B/A/B
+
+Mỗi pha ghi 45 giây bằng socket CAN độc lập và trace SPI kernel cùng lúc.
+Pha đầu reprobe SPI ở cùng 10 MHz để tách tác động reset khỏi đổi clock.
+Các sự kiện `spi_setup` xác nhận driver thực sự nhận mức max_speed_hz tương ứng.
+
+| Pha | SPI | Frame 021 nhận được | Khoảng cách 021 lớn nhất | Số khoảng hụt >350 ms |
+| --- | ---: | ---: | ---: | ---: |
+| A, reset đối chứng | 10 MHz | 493 | 649,95 ms | 23 |
+| B | 1 MHz | 502 | 599,96 ms | 20 |
+| A lặp | 10 MHz | 453 | 649,96 ms | 20 |
+| B lặp | 1 MHz | 464 | 799,94 ms | 23 |
+
+Đây là số frame *nhận được*, không phải bộ đếm số lần ECM thực sự phát thành công.
+Trong bốn pha, cả 18.281 frame SocketCAN khớp chính xác nội dung và thứ tự với
+phần đầu trace đọc bộ đệm MCP2515; mỗi pha có thêm một giao dịch SPI cuối sau
+mốc đóng socket. Trace không overrun; socket, driver không báo dropped/overrun.
+Không thấy bit unimplemented SIDL[2]/DLC[7] bị đọc thành 1. DLC[5:4] là RB1/RB0,
+không dùng chúng làm bằng chứng lỗi SPI.
+
+Kết quả không ủng hộ clock SPI 10 MHz quá cao là nguyên nhân chính: giảm 10 lần
+không giải quyết mất 021. So sánh từ dữ liệu đã đọc trên MISO đến SocketCAN loại
+trừ rơi thêm frame trong đường phần mềm ở các đoạn đo; nó không tự chứng minh
+mọi mức điện trên SPI đều đạt chuẩn ở mọi điều kiện.
+
+### Loopback nội bộ, tách khỏi tín hiệu CAN ngoài
+
+Ở SPI 10 MHz, MCP2515 loopback trả đúng 1.000/1.000 frame, không timeout/sai byte,
+trong 5,000 giây. Mỗi frame dùng ID thử `7A1`, số thứ tự và 4 byte ngẫu nhiên.
+Đã tắt `CAN_RAW_LOOPBACK` ở socket gửi để echo phần mềm không thể làm test đạt;
+trace xác nhận đủ 1.000 lần READ_RX_BUFFER chứa đúng ID thử từ chip.
+Theo [datasheet MCP2515, phần 10.4](https://www.microchip.com/content/dam/mchp/documents/APID/ProductDocuments/DataSheets/MCP2515-Family-Data-Sheet-DS20001801K.pdf#page=60),
+loopback không phát ra chân TXCAN, kể cả ACK/error flag. Test kết thúc đã trả
+listen-only và không để chế độ loopback bật. Bộ đếm TX của interface có thể tăng
+do phép thử nội bộ này; không dùng riêng bộ đếm TX để kết luận có phát lên dây CAN.
+
+### Cờ lỗi bản tin có bật mới trên mạng thật
+
+Trace trên mạng thật đọc CANINTF = `80/81/82`, EFLG = `00`: bit MERRF đã bật.
+Ở pha A đối chứng và B lặp, sau lệnh reset chip `C0`, trace đọc được MERRF=0,
+sau đó thấy 0→1 lần lượt trong 1,49 ms và 1,10 ms. Vì vậy đây không chỉ là
+một cờ còn lưu từ trước phiên debug. Trong giai đoạn loopback, CANINTF có các
+giá trị `00/04/05`, không có MERRF; các lần đọc `80/81` đầu log là trước khi vào
+loopback và không được tính là lỗi của loopback.
+
+[Datasheet, phần 7.4](https://ww1.microchip.com/downloads/en/DeviceDoc/MCP2515-Family-Data-Sheet-DS20001801K.pdf#page=51)
+định nghĩa MERRF là lỗi khi truyền/nhận bản tin. Nó là cờ giữ lại đến khi được
+xóa, không phải số lỗi; 10.000 lần đọc cờ bật không có nghĩa 10.000 lỗi mới.
+Pi đang listen-only nên quan sát này hướng đến lỗi nhận bản tin tại MCP2515.
+Không thể từ cờ này suy ra riêng đó là CRC, bit stuffing, form error hay frame 021.
+Listen-only còn nhận cả bản tin không hợp lệ và tắt/reset bộ đếm error theo
+[phần 10.3](https://ww1.microchip.com/downloads/en/DeviceDoc/MCP2515-Family-Data-Sheet-DS20001801K.pdf#page=59),
+nên `ip` báo bus-errors=0/EFLG=0 không đủ chứng minh đường CAN sạch lỗi.
+
+**Kết luận giới hạn:** lỗi không nằm ở việc QML xóa/đọc buffer trong các đoạn đo.
+SPI 10 MHz đã qua loopback với dữ liệu biết trước và giảm xuống 1 MHz không hết
+hụt frame. Có bằng chứng mới về lỗi nhận bản tin CAN tại MCP2515. Chưa đủ dữ liệu
+để quy mọi khoảng hụt 021 cho nhiễu SPI hoặc cho riêng NART của ECM.
+Thua phân xử đúng chuẩn tự nó không chứng minh có lỗi bản tin CAN; không dùng
+MERRF để kết luận đã thua phân xử 020–021.
+
+Firmware tham chiếu ECM/ADAS vẫn `AutoRetransmission = DISABLE`. Đây có thể làm
+một lần thua phân xử/lỗi truyền thành frame bị bỏ, nhưng phiên này không đọc được
+TXOK/ALST/TERR/TEC/REC trên ECM nên chưa chứng minh tỷ lệ đóng góp của nó.
+Cần bổ sung counter kết quả truyền, phân theo ID/mailbox, hoặc một điểm bắt CAN
+độc lập để chốt frame mất ở đầu phát hay do khối nhận ngoài chip.
+Không bật lại retransmission một cách suy đoán cho lệnh điều khiển motor: nếu đổi
+cần giữ giới hạn tuổi/khả năng hủy các lệnh cũ.
+
+Một điểm phần cứng cần xác minh sau là mức RXD từ TJA1050 cấp 5 V sang RXCAN của
+MCP2515 cấp 3,3 V theo mô tả đấu nguồn. Giới hạn đầu vào RXCAN là VDD+1 V
+([bảng 13-1](https://www.microchip.com/content/dam/mchp/documents/APID/ProductDocuments/DataSheets/MCP2515-Family-Data-Sheet-DS20001801K.pdf#page=74));
+cần đo mức thực tế/kiểm tra mạch chuyển mức trên module trước khi coi cách đấu
+này là đạt chuẩn. Chưa có phép đo điện áp, termination hoặc dạng sóng nên không
+kết luận đây là linh kiện/nguyên nhân đã xác nhận.
+
+Log gốc trên Pi (có thêm bản sao script đã chạy để tái kiểm tra):
+
+- `/home/ras/BasicApp/chan_doan_021_goc_20261211_1`: baseline 60 giây.
+- `/home/ras/BasicApp/chan_doan_021_spi_20261211_1`: trace thụ động 30 giây.
+- `/home/ras/BasicApp/chan_doan_021_spi_ab_20261211_1`: bốn pha, trace setup và xác nhận khôi phục.
+- `/home/ras/BasicApp/chan_doan_021_loopback_20261211_1`: 1.000 frame biết trước, SPI trace và kết quả.
+
+Công cụ ghi thụ động mới không đổi clock/mode CAN; cần root để dùng tracefs:
+
+```sh
+sudo python3 cong_cu/ghi_spi_can.py --seconds 30 --output /tmp/trace-can-moi
+python3 cong_cu/phan_tich_khoang_hut_can.py /tmp/trace-can-moi/frames.jsonl \
+  --spi /tmp/trace-can-moi/spi.txt
+python3 tests/kiem_thu_phan_tich_can.py
+```
+
 ## Buffer CAN và tải CPU
 
 Luồng xử lý: SocketCAN → thread nhận/decoder/trung vị/timeout → buffer snapshot
