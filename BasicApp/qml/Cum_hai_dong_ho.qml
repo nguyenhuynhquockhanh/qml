@@ -45,6 +45,7 @@ Item {
         subGaugeIconSource: root.imagePrefix + "fuel-pump.png"
         subValue: root.fuelPercent / 100
         subGaugeValid: root.fuelValid
+        subNewSampleWeight: 0.05 // Nhien lieu: EMA 95% cu + 5% moi.
         subMinText: "E"
         subMaxText: "F"
     }
@@ -76,6 +77,7 @@ Item {
         subGaugeIconSource: root.imagePrefix + "coolant-temperature.png"
         subValue: root.coolantC / root.coolantMaxC
         subGaugeValid: root.coolantValid
+        subNewSampleWeight: 0.05 // Nhiet do nuoc: EMA 95% cu + 5% moi.
         subMinText: "C"
         subMaxText: "H"
     }

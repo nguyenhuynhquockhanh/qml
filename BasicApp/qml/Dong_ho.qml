@@ -22,6 +22,7 @@ Item {
     property url subGaugeIconSource: ""
     property real subValue: 0
     property bool subGaugeValid: false
+    property alias subNewSampleWeight: subPresentation.newSampleWeight
     property string subMinText: "E"
     property string subMaxText: "F"
 
@@ -34,6 +35,17 @@ Item {
         minValue: root.minValue
         maxValue: root.maxValue
     }
+
+    // Doi sang thang 0..100 de EMA giu ca thay doi nho 1% / 1 do C.
+    Gia_tri_hien_thi_muot {
+        id: subPresentation
+        objectName: "subGaugePresentation"
+        targetValue: root.subValue * 100
+        valueValid: root.showSubGauge && root.subGaugeValid
+        minValue: 0
+        maxValue: 100
+    }
+    readonly property real displayedSubValue: subPresentation.displayedValue / 100
 
     readonly property real startAngle: -130
     readonly property real sweepAngle: 260
@@ -63,14 +75,16 @@ Item {
 
     readonly property real subStartAngle: -150
     readonly property real subSweep: 60
-    readonly property real subProgress: Math.max(0, Math.min(1, subValue))
+    readonly property real subTargetProgress: Math.max(0, Math.min(1, subValue))
+    readonly property real subProgress: Math.max(0, Math.min(1, displayedSubValue))
     readonly property real subHeadAngle: subStartAngle - 90 - subProgress * subSweep
     readonly property real subNormalStart: subGaugeType === "fuel" ? 0.15 : 0
     readonly property real subNormalEnd: subGaugeType === "fuel" ? 1 : 0.88
     readonly property real subDangerStart: subGaugeType === "fuel" ? 0 : 0.88
     readonly property real subDangerEnd: subGaugeType === "fuel" ? 0.15 : 1
     readonly property color subColor:
-        (subGaugeType === "fuel" ? subProgress <= 0.15 : subProgress >= 0.88)
+        // Mau canh bao theo mau that, khong cho EMA di qua nguong moi bao.
+        (subGaugeType === "fuel" ? subTargetProgress <= 0.15 : subTargetProgress >= 0.88)
         ? dangerColor : accentColor
 
     readonly property int majorCount: Math.max(1, Math.round(

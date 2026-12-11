@@ -1,5 +1,6 @@
 // Qt Quick logic tests; no CAN interface, motor command or rendered window.
 #include <QGuiApplication>
+#include <QColor>
 #include <QQmlEngine>
 #include <QQmlComponent>
 #include <QEventLoop>
@@ -303,8 +304,89 @@ int main(int argc, char **argv)
     require(speedGauge->property("displayedValue").toDouble() == 240,
             "The last target in a rapid stream must settle exactly");
 
+    // Fuel/coolant have independent validity, including when speed/RPM expire.
+    gauges->setProperty("speedValid", false);
+    gauges->setProperty("rpmValid", false);
+    QObject *fuelFilter = speedGauge->findChild<QObject *>("subGaugePresentation");
+    QObject *coolantFilter = rpmGauge->findChild<QObject *>("subGaugePresentation");
+    QObject *fuelSweep = speedGauge->findChild<QObject *>("subSweep");
+    QObject *coolantSweep = rpmGauge->findChild<QObject *>("subSweep");
+    require(fuelFilter && coolantFilter && fuelSweep && coolantSweep,
+            "Both sub-gauges must have an EMA presentation and visible sweep");
+    fuelFilter->setProperty("visible", false);
+    coolantFilter->setProperty("visible", false);
+    gauges->setProperty("fuelPercent", 80);
+    gauges->setProperty("coolantC", 70);
+    gauges->setProperty("fuelValid", true);
+    gauges->setProperty("coolantValid", true);
+    require(speedGauge->property("subProgress").toDouble() == 0
+            && rpmGauge->property("subProgress").toDouble() == 0,
+            "Fuel/coolant steps must not jump straight to raw CAN values");
+    fuelFilter->setProperty("previousUpdateMs", 1000.0);
+    coolantFilter->setProperty("previousUpdateMs", 1000.0);
+    advance(fuelFilter, 1016.0);
+    advance(coolantFilter, 1016.0);
+    require(std::abs(speedGauge->property("subProgress").toDouble() - 0.04) < 0.000001
+            && std::abs(rpmGauge->property("subProgress").toDouble() - 0.035) < 0.000001,
+            "Both sub-gauges must use 95/5 EMA independently of expired speed/RPM");
+    for (int i = 2; i <= 160; ++i) {
+        advance(fuelFilter, 1000.0 + i * 16);
+        advance(coolantFilter, 1000.0 + i * 16);
+    }
+    require(speedGauge->property("subProgress").toDouble() == 0.8
+            && rpmGauge->property("subProgress").toDouble() == 0.7,
+            "Fuel/coolant bars must settle exactly at their CAN targets");
+    gauges->setProperty("coolantC", 71);
+    coolantFilter->setProperty("previousUpdateMs", 5000.0);
+    advance(coolantFilter, 5016.0);
+    require(std::abs(rpmGauge->property("subProgress").toDouble() - 0.7005) < 0.000001,
+            "Even a one-degree temperature change must interpolate rather than snap");
+
+    gauges->setProperty("fuelValid", false);
+    const double heldFuel = speedGauge->property("subProgress").toDouble();
+    gauges->setProperty("fuelPercent", 20);
+    advance(fuelFilter, 6000.0);
+    require(!fuelSweep->property("visible").toBool()
+            && speedGauge->property("subProgress").toDouble() == heldFuel
+            && coolantSweep->property("visible").toBool(),
+            "Invalid fuel must hide/freeze immediately without invalidating coolant");
+    gauges->setProperty("fuelValid", true);
+    require(speedGauge->property("subProgress").toDouble() == heldFuel,
+            "Recovered fuel must resume from its held position");
+    fuelFilter->setProperty("previousUpdateMs", 6000.0);
+    advance(fuelFilter, 6016.0);
+    require(speedGauge->property("subProgress").toDouble() > 0.2
+            && speedGauge->property("subProgress").toDouble() < heldFuel,
+            "Recovered fuel must descend toward the new value smoothly");
+
+    // Smoothing position must not defer the real warning threshold.
+    gauges->setProperty("coolantC", 95);
+    require(rpmGauge->property("subProgress").toDouble() < 0.88
+            && rpmGauge->property("subColor").value<QColor>()
+               == rpmGauge->property("dangerColor").value<QColor>(),
+            "Overheat head color must follow raw coolant immediately, before EMA reaches the zone");
+    gauges->setProperty("coolantValid", false);
+    const double heldCoolant = rpmGauge->property("subProgress").toDouble();
+    gauges->setProperty("coolantC", 0);
+    advance(coolantFilter, 6116.0);
+    require(!coolantSweep->property("visible").toBool()
+            && rpmGauge->property("subProgress").toDouble() == heldCoolant,
+            "Invalid coolant must also hide and freeze immediately");
+    gauges->setProperty("coolantValid", true);
+    gauges->setProperty("fuelPercent", 0);
+    fuelFilter->setProperty("previousUpdateMs", 7000.0);
+    coolantFilter->setProperty("previousUpdateMs", 7000.0);
+    for (int i = 1; i <= 200; ++i) {
+        advance(fuelFilter, 7000.0 + i * 16);
+        advance(coolantFilter, 7000.0 + i * 16);
+    }
+    require(speedGauge->property("subProgress").toDouble() == 0
+            && rpmGauge->property("subProgress").toDouble() == 0
+            && fuelSweep->property("visible").toBool() && coolantSweep->property("visible").toBool(),
+            "Valid zero must remain visible and settle exactly for both sub-gauges");
+
     auto window = load(engine, base, "../main.qml");
     window->setProperty("visible", false);
     require(window->findChild<QObject *>("adasModeLabel"), "Complete cluster must load new components");
-    qInfo() << "PASS QML: EMA 90/10 and 95/5, 10000 reversals, mode, ODO, road gaps, full cluster";
+    qInfo() << "PASS QML: speed/RPM and fuel/coolant EMA, validity/recovery, warnings, mode, ODO, road, full cluster";
 }

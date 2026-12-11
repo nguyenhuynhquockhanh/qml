@@ -108,8 +108,17 @@ Canvas hay nhân số nguyên để làm mượt.
 để một lần GUI bị trễ không làm số nhảy ngay tới đích. Khi còn sai lệch dưới
 0,05% toàn thang, chốt đúng đích và tắt Timer. Mẫu mới chỉ cập nhật đích;
 không restart bộ lọc hay đặt số về 0. Đảo ga sẽ tiến về đích mới ngay, không
-overshoot. Chỉ hai số thực và uniform của cung thay đổi; không thêm thread,
+overshoot. Chỉ giá trị hiển thị và uniform của cung thay đổi; không thêm thread,
 Canvas hay chuyển đổi ảnh khi vẽ.
+
+Hai thanh nhiên liệu/nhiệt độ nước cũng dùng EMA 95% cũ + 5% mới mỗi 16 ms.
+Chỉnh riêng qua `subNewSampleWeight: 0.05` ở phần `speedGauge` (nhiên liệu)
+và `rpmGauge` (nhiệt độ nước) trong `qml/Cum_hai_dong_ho.qml`.
+`Dong_ho.qml` lọc trên thang 0–100 rồi đổi về tiến độ cung 0–1, để bước nhỏ
+1%/1°C vẫn đi qua giá trị trung gian. Cung và đầu cung dùng cùng tiến độ đã lọc.
+Tính hợp lệ của từng thanh độc lập với speed/RPM: thiếu dữ liệu thì ẩn cung
+và dừng lọc ngay; dữ liệu trở lại tiếp tục từ vị trí đang giữ. Màu đầu cung báo
+xăng thấp/nước nóng vẫn dựa trên giá trị CAN thật để không đợi EMA qua ngưỡng.
 
 Đây chỉ là nội suy hiển thị: decoder, buffer, giá trị RPM/km/h thật và ODO
 không đổi. Khi hết hạn 5 giây, số thành `—` và nội suy dừng ngay; có dữ liệu
