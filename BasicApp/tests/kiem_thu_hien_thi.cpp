@@ -134,8 +134,8 @@ int main(int argc, char **argv)
     for (int rpm : {0, 100, 300, 3000}) {
         road->setProperty("rpmVal", rpm);
         require(std::abs(road->property("dashSpacingsPerSecond").toDouble()
-                         - 2 * (0.1 + rpm * 0.01)) < 0.000001,
-                "Road dash rate must be exactly twice the previous rate");
+                         - 3 * (0.1 + rpm * 0.01)) < 0.000001,
+                "Road dash rate must be 1.5 times the previous 2x rate");
     }
     // Reproduce the receive gap through the real cluster wiring. Freshness
     // expires at 350ms but the gauge sample remains display-valid for 5s.
@@ -145,14 +145,14 @@ int main(int argc, char **argv)
     cluster->setProperty("rpmVal", 100);
     QObject *movingRoad = cluster->findChild<QObject *>("roadMotion");
     require(movingRoad, "Road must be wired into the cluster");
-    movingRoad->setProperty("displayedDashRate", 2.2);
+    movingRoad->setProperty("displayedDashRate", 3.3);
     movingRoad->setProperty("lastLaneUpdateMs", 1000.0);
     movingRoad->setProperty("lanePhase", 0.13);
     cluster->setProperty("motionFresh", false);
     require(movingRoad->property("targetDashRate").toDouble() > 0,
             "Short CAN expiry must not stop road motion while gauges hold the sample");
     for (int i = 1; i <= 60; ++i) advance(movingRoad, 1000.0 + i * 50);
-    require(std::abs(movingRoad->property("lanePhase").toDouble() - 0.73) < 0.000001,
+    require(std::abs(movingRoad->property("lanePhase").toDouble() - 0.03) < 0.000001,
             "Three-second receive gap must advance continuously using the held RPM");
     const double beforeAcceleration = movingRoad->property("lanePhase").toDouble();
     cluster->setProperty("rpmVal", 300);
@@ -160,14 +160,14 @@ int main(int argc, char **argv)
             "RPM change must not reset phase");
     advance(movingRoad, 4050.0);
     const double acceleratingRate = movingRoad->property("displayedDashRate").toDouble();
-    require(acceleratingRate > 2.2 && acceleratingRate < 3.0,
+    require(acceleratingRate > 3.3 && acceleratingRate < 4.5,
             "Road velocity must ease toward new RPM instead of jumping");
     cluster->setProperty("rpmVal", 0);
     require(movingRoad->property("laneMoving").toBool(), "A real zero sample must decelerate smoothly");
     for (int i = 1; i <= 32; ++i) advance(movingRoad, 4050.0 + i * 100);
     require(!movingRoad->property("laneMoving").toBool(), "Valid zero must eventually stop the road");
     cluster->setProperty("rpmVal", 300);
-    movingRoad->setProperty("displayedDashRate", 6.2);
+    movingRoad->setProperty("displayedDashRate", 9.3);
     movingRoad->setProperty("lastLaneUpdateMs", 6000.0);
     cluster->setProperty("motionValid", false);
     for (int i = 1; i <= 32; ++i) advance(movingRoad, 6000.0 + i * 100);

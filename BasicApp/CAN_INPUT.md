@@ -20,7 +20,7 @@ trong khi driver vẫn báo Listen-only. Xem [bằng chứng và giới hạn k�
 | `0x030` | ADAS | 6. `[mức trái, cm trái, mức trước, cm trước, mức phải, cm phải]`. | Nháy cùng một nhịp cho cả ba mức trong phạm vi 2–50 cm. Cặp giữa điều khiển icon cảnh báo phía trước màu vàng. Xa hơn hoặc `FF FF` tắt cảm biến tương ứng. | 350 ms |
 | `0x050` | BCM | 1. B0 ACC, B1 CC, B2 AEB. | Chọn nhãn CC/ACC/AEB; chưa xác nhận thì chữ mờ. | Freshness 500 ms |
 | `0x051` | ADAS | 8. [version=4, CC, ACC, AEB, flags, set km/h, target km/h, reason]. | Xác nhận chế độ và ưu tiên AEB khi phanh/phục hồi. Không còn dòng mã lý do dưới nhãn. ECM nhận lệnh điều khiển trực tiếp từ 020. | Freshness 500 ms |
-| `0x060` | BCM | 1. `00` tắt, `01` trái, `04` phải, `07` hazard. | Hai mũi tên và icon hazard đỏ dùng cùng bộ định thời 400 ms mỗi pha. Icon hazard bật theo bit 1 của frame hợp lệ `07`. | 350 ms |
+| `0x060` | BCM | 1. `00` tắt, `01` trái, `04` phải, `07` hazard. | Hai mũi tên và icon hazard cam dùng cùng bộ định thời 400 ms mỗi pha. Icon hazard bật theo bit 1 của frame hợp lệ `07`. | 350 ms |
 | `0x070` | ECM | 8. `[nhiên liệu %, °C, ADC thấp, ADC cao, phanh chân, duty %, duty ga %, flags]`. Hai byte đầu có mã `FF` riêng. | Cung phụ E–F theo 0–100%, C–H theo 0–100 °C, mỗi đơn vị là 1 °C. | 2.500 ms riêng từng kênh |
 
 `0x020` và `0x021` đều dài **2 byte**, theo thứ tự RPM/10 và km/h.
@@ -54,13 +54,13 @@ có thể cập nhật nhiệt độ. Nếu một kênh quá 2,5 giây không c�
 của kênh đó. Vùng đỏ ở 0–15% nhiên liệu và 88–100 °C nước làm mát.
 
 Điểm mù dùng hai cặp trái/phải; cảnh báo phía trước dùng cặp giữa. Cả ba đối chiếu mức với cm theo ADAS. Mức 1 là 2–10 cm, mức 2 là trên 10 đến 20 cm, mức 3 là trên 20 đến 50 cm. Mức 0 là đường trống trên 50 cm. Các số mức được sắp theo thiết kế mới, mức 1 gần nhất. Mỗi cảm biến độc lập; cặp mức/cm không khớp không bật icon đó. Mất frame 030 quá 350 ms tắt cả ba cảnh báo.
-Hai ô phụ trước đây dành cho battery/seatbelt nay là hazard đỏ và cảnh báo phía trước vàng hổ phách. Bốn đèn phụ chưa có tín hiệu điều khiển tiếp tục được ẩn. Hai đèn phanh chỉ sáng khi
+Hai ô phụ trước đây dành cho battery/seatbelt nay là hazard cam và cảnh báo phía trước vàng hổ phách. Bốn đèn phụ chưa có tín hiệu điều khiển tiếp tục được ẩn. Hai đèn phanh chỉ sáng khi
 trạng thái OR đang bật. Khi dữ liệu quá hạn, số RPM, tốc độ và tầm chạy hiện
 `—` theo nhóm tương ứng (riêng RPM/tốc độ có thời gian giữ số 5 giây như dưới).
 Giá trị 0 hợp lệ vẫn hiển thị là 0.
 
 Vạch đứt giữa đường trượt từ chân trời về phía xe khi RPM nhận từ 021 lớn hơn 0.
-Tốc độ hiệu ứng tăng liên tục theo RPM: `2 × (0,1 + min(RPM, 3000) × 0,01)`
+Tốc độ hiệu ứng tăng liên tục theo RPM: `3 × (0,1 + min(RPM, 3000) × 0,01)`
 khoảng vạch mỗi giây. Chuyển động dùng giá trị còn hợp lệ để hiển thị (giữ 5 giây),
 không dừng theo freshness 350 ms. Khi RPM thật về 0 hoặc hết hạn giữ số, vạch
 giảm tốc mềm rồi đứng tại pha hiện tại. Đổi RPM không đặt lại pha chuyển động.
@@ -75,8 +75,10 @@ Hazard dùng tam giác chấm than tương tự phần cảnh báo phía trướ
 viền tăng từ 2 lên 2,8, góc bo và màu `#ff982a` trùng màu chính icon phanh,
 không còn nền đỏ/chi tiết trắng.
 SVG/giấy phép giữ trong `images/`; PNG và ARGB được chuẩn bị trên desktop.
-Hai ô cảnh báo trước/hazard cùng khung 22×22 và opacity 0,78 như icon phanh.
-Ảnh trước hiển thị 18×18 trong khung để cân bằng phần nét thực của ảnh.
+Hệ số kích thước ở đầu `qml/Cum_bieu_tuong_canh_bao.qml`:
+`brakeIconScale=1.5`, `hazardIconScale=1.5` (22→33 px),
+`frontWarningIconScale=2.5` (18→45 px). Mọi icon giữ nguyên tâm và opacity 0,78.
+Icon trước được căn giữa ô cũ, không clip ở biên ô. Các icon khác giữ kích thước cũ.
 Hai icon điểm mù trên cùng hiển thị 40×40 (gần mức 42×42 ban đầu) để giữ rõ
 chi tiết, giữ nguyên tâm và logic nháy. Hazard/cảnh báo trước giữ kích thước nhỏ.
 
@@ -107,8 +109,9 @@ Canvas hay chuyển đổi ảnh khi vẽ.
 Đây chỉ là nội suy hiển thị: decoder, buffer, giá trị RPM/km/h thật và ODO
 không đổi. Khi hết hạn 5 giây, số thành `—` và nội suy dừng ngay; có dữ liệu
 hợp lệ trở lại thì tiếp tục từ vị trí đã giữ. `motionFresh` hết 350 ms không
-restart hiệu ứng. Vạch đường giữ nguyên tốc độ đích của bản v6; hằng số làm mềm
-tăng từ 180 lên 300 ms để khi thốc ga, vạch cũng tăng tốc từ từ hơn.
+restart hiệu ứng. Vạch đường dùng `dashSpeedMultiplier=3.0` ở đầu
+`qml/Canh_duong.qml`, nhanh thêm 1,5 lần so với hệ số 2.0 của bản v8.
+Hằng số làm mềm vẫn 300 ms để khi thốc ga, vạch tăng tốc từ từ.
 
 ## Tầm chạy, giờ và trạng thái ADAS
 

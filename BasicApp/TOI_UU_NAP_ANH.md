@@ -30,7 +30,7 @@ phai texture nen GPU.
 
 Icon front-proximity goc 1254x1254 duoc chuan bi thanh 128x128; hazard la SVG
 tam giac cham than Lucide vien dam render san thanh PNG 128x128, cung mau/padding voi icon phanh.
-Du cho Item 22 px (hazard) va 18 px (front) tren man 2.5K. Khung 1774x887, xe 384x576,
+Du cho Item 33 px (hazard) va 45 px (front) tren man 2.5K. Khung 1774x887, xe 384x576,
 icon khac giu kich thuoc goc. PNG goc van phuc vu qmlscene va viec tai tao
 tai nguyen. Cache pixel them khoang 8.2 MiB neu nap du 16 anh, ngoai bo nho
 texture GPU; doi lai khong can decode va convert lai khi Qt nho tai nguyen.

@@ -8,6 +8,7 @@ Item {
     property real rpmVal: 0
     property bool motionValid: false
     property real rateSmoothingMs: 300
+    property real dashSpeedMultiplier: 3.0
     property real displayedDashRate: 0
     readonly property real targetDashRate:
         motionValid && isFinite(rpmVal) && rpmVal > 0 ? dashSpacingsPerSecond : 0
@@ -16,7 +17,7 @@ Item {
     property real lanePhase: 0
     property double lastLaneUpdateMs: 0
     readonly property real dashSpacingsPerSecond:
-        2 * (0.1 + Math.min(Math.max(rpmVal, 0), 3000) * 0.01)
+        dashSpeedMultiplier * (0.1 + Math.min(Math.max(rpmVal, 0), 3000) * 0.01)
 
     onLaneMovingChanged: lastLaneUpdateMs = Date.now()
     onVisibleChanged: lastLaneUpdateMs = Date.now()

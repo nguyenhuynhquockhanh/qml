@@ -10,14 +10,17 @@ Item {
     property bool frontWarningActive: false
     property string imagePrefix: ""
     readonly property int iconFrameSize: 22
+    property real brakeIconScale: 1.5
+    property real hazardIconScale: 1.5
+    property real frontWarningIconScale: 2.5
 
     // Hai o dang trong duoc dung cho hazard va canh bao khoang cach truoc.
     Image {
         objectName: "hazardIndicator"
-        x: 65
-        y: 258
-        width: root.iconFrameSize
-        height: root.iconFrameSize
+        x: 76 - width / 2
+        y: 269 - height / 2
+        width: root.iconFrameSize * root.hazardIconScale
+        height: width
         z: 4
         source: root.imagePrefix + "warning-hazard.png"
         asynchronous: true
@@ -39,8 +42,8 @@ Item {
         Canh_bao_nhap_nhay {
             objectName: "frontWarningIndicator"
             anchors.centerIn: parent
-            width: 18
-            height: 18
+            width: 18 * root.frontWarningIconScale
+            height: width
             active: root.frontWarningActive
             source: root.imagePrefix + "warning-front-proximity.png"
             sourceSize: Qt.size(128, 128)
@@ -63,10 +66,10 @@ Item {
             ]
 
             delegate: Image {
-                x: modelData.px
-                y: modelData.py
-                width: root.iconFrameSize
-                height: root.iconFrameSize
+                x: modelData.px + (root.iconFrameSize - width) / 2
+                y: modelData.py + (root.iconFrameSize - height) / 2
+                width: root.iconFrameSize * (modelData.brake ? root.brakeIconScale : 1)
+                height: width
                 source: root.imagePrefix + modelData.file
                 asynchronous: true
                 sourceSize: Qt.size(128, 128)
