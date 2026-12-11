@@ -43,10 +43,13 @@ Item {
     }
 
     Canh_duong {
+        objectName: "roadMotion"
         z: 1
         detailRenderScale: root.detailRenderScale
         rpmVal: root.rpmVal
-        motionValid: root.motionFresh
+        // Chuyen dong trang tri dung cung moc giu so voi dong ho, khong dung
+        // freshness 350 ms. ODO van chi cong khi co du lieu moi.
+        motionValid: root.motionValid
     }
 
     Cum_hai_dong_ho {

@@ -56,16 +56,23 @@ Giá trị 0 hợp lệ vẫn hiển thị là 0.
 
 Vạch đứt giữa đường trượt từ chân trời về phía xe khi RPM nhận từ 021 lớn hơn 0.
 Tốc độ hiệu ứng tăng liên tục theo RPM: `2 × (0,1 + min(RPM, 3000) × 0,01)`
-khoảng vạch mỗi giây. RPM bằng 0 hoặc 021 quá hạn 350 ms làm vạch đứng yên
-tại vị trí hiện tại. Đổi RPM không đặt lại pha chuyển động. Bảy hình chữ nhật
-nhỏ chuyển động trong Qt Quick với nhịp 33 ms; nền đường và viền sáng dùng shader GPU.
+khoảng vạch mỗi giây. Chuyển động dùng giá trị còn hợp lệ để hiển thị (giữ 5 giây),
+không dừng theo freshness 350 ms. Khi RPM thật về 0 hoặc hết hạn giữ số, vạch
+giảm tốc mềm rồi đứng tại pha hiện tại. Đổi RPM không đặt lại pha chuyển động.
+Tốc độ được làm mềm với hằng số thời gian 180 ms và tích phân theo elapsed-time;
+bảy hình chữ nhật nhỏ cập nhật mỗi 16 ms, độc lập nhịp CAN. Nền/viền dùng shader GPU.
 
 Hai ảnh nền trong suốt nằm ở `images/warning-hazard.png` và
 `images/warning-front-proximity.png`, đã thêm vào tài nguyên và danh sách deploy.
-Chúng được tạo từ mẫu người dùng bằng ImageGen tích hợp (không dùng CLI).
-Prompt thiết kế: tam giác hazard đỏ có dấu chấm than trắng; cảnh báo khoảng cách
-trước màu vàng hổ phách, tam giác chấm than phía trên hai đầu xe đối diện và
-mũi tên hai chiều, nét rõ ở kích thước icon nhỏ, nền trong suốt.
+Icon trước vẫn là ảnh theo mẫu người dùng: tam giác và hai đầu xe, nền trong suốt.
+Hazard dùng tam giác chấm than tương tự phần cảnh báo phía trước, từ Lucide
+([nguồn SVG 0.468.0](https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/triangle-alert.svg)),
+viền tăng từ 2 lên 2,8, góc bo và màu `#ff982a` trùng màu chính icon phanh,
+không còn nền đỏ/chi tiết trắng.
+SVG/giấy phép giữ trong `images/`; PNG và ARGB được chuẩn bị trên desktop.
+Hai ô cảnh báo trước/hazard cùng khung 22×22 và opacity 0,78 như icon phanh.
+Ảnh trước hiển thị 18×18 trong khung để cân bằng phần nét thực của ảnh.
+Hai icon điểm mù trên cùng giảm từ 42×42 xuống 28×28, giữ nguyên tâm và logic nháy.
 
 ## Tầm chạy, giờ và trạng thái ADAS
 
@@ -95,7 +102,8 @@ mũi tên hai chiều, nét rõ ở kích thước icon nhỏ, nền trong suố
 
 `motionFresh` thể hiện mẫu 021 chưa quá 350 ms; `motionValid` thể hiện có số còn
 trong thời hạn hiển thị. Khi thiếu mẫu ngắn, buffer vẫn chứa nguyên cặp RPM/km/h
-cuối, QML không xóa số hoặc cung sáng. Chỉ vạch đường và ODO dừng theo freshness.
+cuối, QML không xóa số hoặc cung sáng. Vạch đường tiếp tục theo số đang giữ;
+chỉ ODO dừng theo freshness để không cộng quãng đường từ dữ liệu cũ.
 Đến 5 giây tính từ frame 021 hợp lệ cuối mới xóa thành `—`; gói bị từ chối không
 gia hạn timer. Reconnect socket không xóa sớm số đang giữ và không gia hạn 5 giây.
 Mẫu đầu sau khoảng hụt đặt lại bộ lọc trung vị để hiển thị ngay giá trị mới.
@@ -269,8 +277,8 @@ EGLFS mặc định dùng `QSG_RENDER_LOOP=basic` và swap interval 1 (vsync), t
 với đường khởi tạo của bản tham chiếu. `basic` vẫn vẽ bằng OpenGL/GPU; thread nhận
 CAN vẫn chạy riêng. Đây là lựa chọn tương thích, không phải kết luận rằng threaded
 là nguyên nhân duy nhất của lỗi trên Pi.
-Biến `QSG_RENDER_LOOP` được đặt rõ vẫn được tôn trọng. Nhịp publish/đường 30 Hz
-không phải giới hạn FPS toàn cục: hiệu ứng opacity có thể còn chạy theo vsync.
+Biến `QSG_RENDER_LOOP` được đặt rõ vẫn được tôn trọng. Nhịp publish CAN là 30 Hz,
+vạch đường khoảng 60 Hz; đây không phải giới hạn FPS toàn cục.
 Nền, đường, xi nhan và vùng cung sáng dùng shader GPU; vạch chia, icon đường nhỏ
 và chữ dùng primitive Qt Quick giữ trong scene graph. CPU vẫn cần cho CAN,
 JavaScript, tạo glyph chữ và giải mã ảnh lần đầu. Ảnh được chuyển định dạng bằng

@@ -16,6 +16,7 @@
         <file>images/warning-oil.png</file>
         <file>images/warning-brake-right.png</file>
         <file>images/warning-hazard.png</file>
+        <file>images/LICENSE-hazard.txt</file>
         <file>images/warning-front-proximity.png</file>
         <!-- Pixel da chuan bi di cung binary, khong phu thuoc deploy thu muc rieng.
              Khong nen lai de Pi doc pixel ma khong giai nen/chuyen doi. -->

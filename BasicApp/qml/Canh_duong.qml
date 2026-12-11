@@ -7,7 +7,11 @@ Item {
     property real detailRenderScale: 2
     property real rpmVal: 0
     property bool motionValid: false
-    readonly property bool laneMoving: motionValid && isFinite(rpmVal) && rpmVal > 0
+    property real rateSmoothingMs: 180
+    property real displayedDashRate: 0
+    readonly property real targetDashRate:
+        motionValid && isFinite(rpmVal) && rpmVal > 0 ? dashSpacingsPerSecond : 0
+    readonly property bool laneMoving: targetDashRate > 0 || displayedDashRate > 0
     // Phase advances by one dash spacing, so changing RPM never restarts it.
     property real lanePhase: 0
     property double lastLaneUpdateMs: 0
@@ -17,18 +21,27 @@ Item {
     onLaneMovingChanged: lastLaneUpdateMs = Date.now()
     onVisibleChanged: lastLaneUpdateMs = Date.now()
 
+    function advanceTo(nowMs) {
+        var elapsed = Math.max(0, Math.min(100, nowMs - lastLaneUpdateMs)) / 1000
+        lastLaneUpdateMs = nowMs
+        var tau = Math.max(1, rateSmoothingMs) / 1000
+        var decay = Math.exp(-elapsed / tau)
+        var previous = displayedDashRate
+        var target = targetDashRate
+        // Tich phan toc do da lam mem theo thoi gian, giu pha lien tuc khi doi
+        // RPM. Khong restart animation khi CAN den muon hoac duoc cap nhat.
+        var travel = target * elapsed + (previous - target) * tau * (1 - decay)
+        lanePhase = (lanePhase + Math.max(0, travel)) % 1
+        var next = target + (previous - target) * decay
+        displayedDashRate = Math.abs(next - target) < 0.005 ? target : next
+    }
+
     Timer {
-        // 30 updates/s are sufficient for the seven small moving dashes.
-        interval: 33
+        // Chi 7 Rectangle nho thay doi; shader nen van tinh tren GPU.
+        interval: 16
         running: root.laneMoving && root.visible
         repeat: true
-        onTriggered: {
-            var now = Date.now()
-            var elapsed = Math.max(0, Math.min(100, now - root.lastLaneUpdateMs))
-            root.lastLaneUpdateMs = now
-            root.lanePhase = (root.lanePhase
-                              + elapsed * root.dashSpacingsPerSecond / 1000) % 1
-        }
+        onTriggered: root.advanceTo(Date.now())
     }
 
     // GPU-only road surface/sky/edge light; no Canvas or CPU blur texture.

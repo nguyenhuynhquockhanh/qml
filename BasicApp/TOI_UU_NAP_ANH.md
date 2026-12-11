@@ -28,8 +28,9 @@ scale theo kich thuoc Item QML. Qt Quick nhan dung format dau vao, tranh
 nhanh convert trong texture factory. Day la anh pixel da chuan bi, khong
 phai texture nen GPU.
 
-Hai icon hazard/front-proximity goc 1254x1254 duoc chuan bi thanh 128x128,
-du cho Item 28/36 logical pixel tren man 2.5K. Khung 1774x887, xe 384x576,
+Icon front-proximity goc 1254x1254 duoc chuan bi thanh 128x128; hazard la SVG
+tam giac cham than Lucide vien dam render san thanh PNG 128x128, cung mau/padding voi icon phanh.
+Du cho Item 22 px (hazard) va 18 px (front) tren man 2.5K. Khung 1774x887, xe 384x576,
 icon khac giu kich thuoc goc. PNG goc van phuc vu qmlscene va viec tai tao
 tai nguyen. Cache pixel them khoang 8.2 MiB neu nap du 16 anh, ngoai bo nho
 texture GPU; doi lai khong can decode va convert lai khi Qt nho tai nguyen.
@@ -50,6 +51,17 @@ g++ -std=c++11 -fPIC $(pkg-config --cflags Qt5Gui) \
 ```
 
 Chay lai sau moi lan thay PNG; commit ca PNG va file `.argb` tuong ung.
+Neu sua `images/warning-hazard.svg`, render lai PNG tren desktop truoc:
+
+```sh
+g++ -std=c++11 -fPIC $(pkg-config --cflags Qt5Gui Qt5Svg) \
+  cong_cu/tao_icon_hazard.cpp -o /tmp/tao_icon_hazard $(pkg-config --libs Qt5Gui Qt5Svg)
+QT_QPA_PLATFORM=offscreen /tmp/tao_icon_hazard images
+/tmp/chuan_bi_anh images
+```
+
+QtSvg chi can cho cong cu desktop nay, khong them vao BasicApp hay Pi.
+Nguon/giay phep icon nam trong `images/LICENSE-hazard.txt`.
 Cong cu nay khong duoc lien ket vao BasicApp va khong chay tren Pi.
 Build lai binary sau khi thay anh de cap nhat resource nhung. Deploy tu Qt
 Creator van cai `prepared_assets` de tuong thich, nhung file ngoai khong

@@ -9,14 +9,15 @@ Item {
     property bool hazardBlinkOn: true
     property bool frontWarningActive: false
     property string imagePrefix: ""
+    readonly property int iconFrameSize: 22
 
     // Hai o dang trong duoc dung cho hazard va canh bao khoang cach truoc.
     Image {
         objectName: "hazardIndicator"
-        x: 62
-        y: 255
-        width: 28
-        height: 28
+        x: 65
+        y: 258
+        width: root.iconFrameSize
+        height: root.iconFrameSize
         z: 4
         source: root.imagePrefix + "warning-hazard.png"
         asynchronous: true
@@ -25,18 +26,25 @@ Item {
         fillMode: Image.PreserveAspectFit
         smooth: true
         mipmap: true
+        opacity: 0.78
     }
 
-    Canh_bao_nhap_nhay {
-        objectName: "frontWarningIndicator"
-        x: 930
-        y: 251
-        width: 36
-        height: 36
+    Item {
+        x: 937
+        y: 258
+        width: root.iconFrameSize
+        height: root.iconFrameSize
         z: 4
-        active: root.frontWarningActive
-        source: root.imagePrefix + "warning-front-proximity.png"
-        sourceSize: Qt.size(128, 128)
+        opacity: 0.78
+        Canh_bao_nhap_nhay {
+            objectName: "frontWarningIndicator"
+            anchors.centerIn: parent
+            width: 18
+            height: 18
+            active: root.frontWarningActive
+            source: root.imagePrefix + "warning-front-proximity.png"
+            sourceSize: Qt.size(128, 128)
+        }
     }
 
     Item {
@@ -57,8 +65,8 @@ Item {
             delegate: Image {
                 x: modelData.px
                 y: modelData.py
-                width: 22
-                height: 22
+                width: root.iconFrameSize
+                height: root.iconFrameSize
                 source: root.imagePrefix + modelData.file
                 asynchronous: true
                 sourceSize: Qt.size(128, 128)

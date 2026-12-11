@@ -63,6 +63,7 @@ runtime_assets.files = \
     images/warning-brake-right.png
 runtime_assets.files += \
     images/warning-hazard.png \
+    images/LICENSE-hazard.txt \
     images/warning-front-proximity.png
 runtime_assets.path = /home/ras/BasicApp/bin/images
 

@@ -51,10 +51,10 @@ Item {
     Canh_bao_nhap_nhay {
         objectName: "blindSpotLeftIndicator"
         z: 16
-        x: 242
-        y: 115
-        width: 42
-        height: 42
+        x: 249
+        y: 122
+        width: 28
+        height: 28
         active: root.swapBlindSides ? root.blindRightActive : root.blindLeftActive
         source: root.imagePrefix + "blind-spot-left.png"
     }
@@ -62,10 +62,10 @@ Item {
     Canh_bao_nhap_nhay {
         objectName: "blindSpotRightIndicator"
         z: 16
-        x: 740
-        y: 115
-        width: 42
-        height: 42
+        x: 747
+        y: 122
+        width: 28
+        height: 28
         active: root.swapBlindSides ? root.blindLeftActive : root.blindRightActive
         source: root.imagePrefix + "blind-spot-right.png"
     }
