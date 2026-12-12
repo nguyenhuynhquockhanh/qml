@@ -330,6 +330,20 @@ Item {
         fillMode: Image.PreserveAspectFit
         smooth: true
         mipmap: true
+        // To trang icon xang tren GPU, giu nguyen alpha cua anh goc.
+        layer.enabled: root.subGaugeType === "fuel"
+        layer.effect: ShaderEffect {
+            property var source
+            fragmentShader: "
+                varying highp vec2 qt_TexCoord0;
+                uniform sampler2D source;
+                uniform lowp float qt_Opacity;
+                void main() {
+                    lowp float alpha = texture2D(source, qt_TexCoord0).a;
+                    gl_FragColor = vec4(alpha) * qt_Opacity;
+                }
+            "
+        }
     }
 
     Column {
