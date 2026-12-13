@@ -330,8 +330,8 @@ Item {
         fillMode: Image.PreserveAspectFit
         smooth: true
         mipmap: true
-        // To trang icon xang tren GPU, giu nguyen alpha cua anh goc.
-        layer.enabled: root.subGaugeType === "fuel"
+        // To trang icon xang va nhiet do nuoc, giu nguyen alpha cua anh goc.
+        layer.enabled: root.subGaugeType === "fuel" || root.subGaugeType === "temperature"
         layer.effect: ShaderEffect {
             property var source
             fragmentShader: "
