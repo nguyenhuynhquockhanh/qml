@@ -14,7 +14,9 @@ QtObject {
     readonly property bool inputAvailable: requestedModes >= 0 || aebState >= 0
     readonly property bool confirmed: inputAvailable &&
         ((displayName === "CC" && ccState === 2) ||
-         (displayName === "ACC" && (accState === 2 || accState === 3 || accState === 6 || accState === 7)) ||
+         // 051: CRUISE, FOLLOW, OVERRIDE (tang ga tam thoi), STOP va HOLD.
+         (displayName === "ACC" && (accState === 2 || accState === 3 || accState === 4 ||
+                                    accState === 6 || accState === 7)) ||
          (displayName === "AEB" && aebState >= 1 && aebState <= 4))
 
     function selectMode() {

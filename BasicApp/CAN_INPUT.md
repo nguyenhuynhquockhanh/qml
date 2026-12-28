@@ -33,7 +33,8 @@ Hai ID 022/023 vẫn được bỏ.
 
 Thông tin phục vụ bàn đạp, HOLD và hủy CC nằm trong trạng thái ECM 070,
 phát mỗi 50 ms. Byte 2–3 là ADC 12 bit little-endian, byte 4 phanh chân,
-byte 5 duty đang áp dụng, byte 6 duty yêu cầu từ ga. Byte 7 có bit 0 ADC hợp lệ,
+byte 5 duty đang áp dụng, byte 6 là thang ga cũ để kiểm tra hủy CC.
+ECM dùng PI bám tốc độ yêu cầu từ biến trở hoặc 020. Byte 7 có bit 0 ADC hợp lệ,
 bit 1 encoder hợp lệ, bit 2 phanh chân hợp lệ. BCM chỉ dùng byte phanh khi
 bit 2 bật; ADC hỏng không che được thao tác phanh. Cluster đọc hai byte đầu
 cho xăng/nhiệt và cũng hỗ trợ định dạng 070 hai byte cũ để hiển thị.
@@ -148,7 +149,7 @@ Hằng số làm mềm vẫn 300 ms để khi thốc ga, vạch tăng tốc từ
 - **Chế độ ADAS** cạnh D chỉ còn `CC`, `ACC`, `AEB` (hoặc `ADAS` khi tắt/chưa biết).
   Ưu tiên lựa chọn BCM; nếu thiếu 050 thì dùng CC/ACC đang báo trong 051, kể cả
   suspended/fault để không đổi nhầm sang AEB. Chữ sáng khi trạng thái ADAS xác
-  nhận CC active, ACC cruise/follow/stopped/hold hoặc AEB monitor/warning/braking/recovery;
+  nhận CC active, ACC cruise/follow/override/stopped/hold hoặc AEB monitor/warning/braking/recovery;
   chữ mờ khi đang chờ, lỗi hoặc giữ nhãn cũ. Nhãn không phải lệnh điều khiển motor.
   AEB WARNING không lấn nhãn CC/ACC. AEB BRAKING/RECOVERY ưu tiên ngay; BRAKING đỏ.
   Đổi chế độ thường đợi ổn định 150 ms. Thiếu cả 050 và 051 giữ nhãn mờ tối đa
@@ -178,12 +179,12 @@ Có ID ngoài giao thức `110` (3 frame), `000` (1 frame). Log gốc trên Pi:
 SPI/MCP2515 hay tín hiệu điện. Giữ số khắc phục nhấp nháy hiển thị; không sửa
 nguyên nhân hụt frame và không thay dữ liệu mới bằng dữ liệu cũ cho ADAS controller.
 
-Đã đối chiếu firmware CAN `1888e1e`: ACC dùng khoảng cách trước đã lọc, >50 cm
-chạy 50 km/h, 20–50 cm chạy 30 km/h, <20 cm dừng; quá 3 giây dừng chuyển HOLD,
-chờ một lần tăng ga mới khi đường đã trống. AEB/timeout/phanh có thể chặn ACC
+ACC chốt tốc độ đo khi bật. Ở mức trước 0, tăng ga tạm thời vẫn giữ ACC sáng
+(051 byte 2 bằng 4). Mức 3 giới hạn 30 km/h, mức 2 hoặc 1 yêu cầu dừng.
+STOP đạt 3 giây chuyển HOLD và chờ tăng ga mới khi đã hết mức 1/2.
+AEB/timeout/phanh có thể chặn ACC
 và cần OFF để chọn lại. Hai bộ kiểm thử host của firmware (`test_acc_aeb.py`,
 `test_center_buzzer.py`) đạt, chưa phải xác nhận điều khiển motor thật.
-Lượt này không đổi thuật toán motor hay firmware; specs ACC mới sẽ được xử lý riêng.
 
 Binary `buffered-motion-v5` đã chạy thử trực tiếp trên Pi bằng EGLFS: preflight
 và cửa sổ dùng Broadcom V3D 4.2.14.0 / OpenGL ES 3.1, QML nạp sau 278 ms,

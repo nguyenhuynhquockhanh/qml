@@ -69,6 +69,9 @@ int main(int argc, char **argv)
     mode->setProperty("ccState", 0);
     mode->setProperty("accState", 3);
     eventually([&] { return mode->property("displayName") == "ACC"; }, "ACC follow must display ACC despite warning");
+    mode->setProperty("accState", 4);
+    require(mode->property("displayName") == "ACC" && mode->property("confirmed").toBool(),
+            "Temporary acceleration must keep ACC confirmed");
     mode->setProperty("aebState", 3);
     require(mode->property("displayName") == "AEB", "Emergency AEB must display without debounce");
     mode->setProperty("aebState", 4);
