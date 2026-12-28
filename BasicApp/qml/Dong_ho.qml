@@ -357,7 +357,8 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.valueValid ? Number(root.displayedValue).toFixed(root.displayDecimals) : "—"
             color: root.valueValid ? "#f7fbff" : "#9aabb8"
-            font.pixelSize: root.dialSize * 0.15
+            // Chua du cho 4 chu so ma khong doi co chu khi qua 999 rpm.
+            font.pixelSize: root.dialSize * (root.maxValue >= 1000 ? 0.125 : 0.15)
             font.weight: Font.DemiBold
         }
 

@@ -44,9 +44,11 @@ không phát lệnh điều khiển hoặc thay timeout an toàn của các node
 051 phiên bản 4 lý do 14 là lỗi khởi động, số lỗi ở byte 5; dữ liệu này còn trong
 model/log để debug, nhưng không còn hiện mã chữ nhỏ trên màn hình.
 
-Cluster nhận 051 phiên bản 1–4. ECM dùng 270 RPM tương ứng 240 km/h.
-208 RPM được truyền `021#15B9`, hiển thị 210 RPM do lượng tử hóa và 185 km/h.
-Cluster lấy trực tiếp byte km/h.
+Cluster nhận 051 phiên bản 1–4. Với JGB37-520, ECM quy đổi 1000 RPM trục ra
+thành 240 km/h mô phỏng. Đồng hồ phải hiển thị 0–1200 RPM, mỗi vạch chính
+200 RPM, vùng đỏ từ 1000 RPM. Thang vẽ nằm trong `qml/Cum_hai_dong_ho.qml`.
+ECM làm tròn hai byte độc lập. Ví dụ 208,33 RPM cho `021#1532`, hiển thị
+210 RPM và 50 km/h. Cluster luôn lấy trực tiếp byte km/h, kể cả với log cũ.
 
 Bốn đại lượng RPM, km/h, mức xăng và nhiệt độ dùng trung vị của ba mẫu gần nhất
 cho từng kênh. Mẫu đầu sau khi kết nối hoặc hết hạn hiển thị ngay. Một số 0 đơn lẻ
@@ -61,11 +63,12 @@ trạng thái OR đang bật. Khi dữ liệu quá hạn, số RPM, tốc độ 
 `—` theo nhóm tương ứng (riêng RPM/tốc độ có thời gian giữ số 5 giây như dưới).
 Giá trị 0 hợp lệ vẫn hiển thị là 0.
 
-Vạch đứt giữa đường trượt từ chân trời về phía xe khi RPM nhận từ 021 lớn hơn 0.
-Tốc độ hiệu ứng tăng liên tục theo RPM: `3 × (0,1 + min(RPM, 3000) × 0,01)`
-khoảng vạch mỗi giây. Chuyển động dùng giá trị còn hợp lệ để hiển thị (giữ 5 giây),
-không dừng theo freshness 350 ms. Khi RPM thật về 0 hoặc hết hạn giữ số, vạch
-giảm tốc mềm rồi đứng tại pha hiện tại. Đổi RPM không đặt lại pha chuyển động.
+Vạch đứt giữa đường trượt từ chân trời về phía xe khi km/h nhận từ 021 lớn hơn 0.
+Tốc độ hiệu ứng là `3 × (0,1 + 2,7 × km/h ÷ 240)` khoảng vạch mỗi giây,
+giữ nhịp 8,4 khoảng vạch/giây ở 240 km/h dù thay động cơ.
+Chuyển động dùng giá trị còn hợp lệ để hiển thị (giữ 5 giây), không dừng
+theo freshness 350 ms. Khi tốc độ về 0 hoặc hết hạn giữ số, vạch
+giảm tốc mềm rồi đứng tại pha hiện tại. Đổi tốc độ không đặt lại pha chuyển động.
 Tốc độ được làm mềm với hằng số thời gian 300 ms và tích phân theo elapsed-time;
 bảy hình chữ nhật nhỏ cập nhật mỗi 16 ms, độc lập nhịp CAN. Nền/viền dùng shader GPU.
 
@@ -585,7 +588,9 @@ Chi doi anh huong canh bao diem mu, khong thay doi du lieu phanh/CC/ACC.
 | --- | --- |
 | `010#01`, sau đó `011#00` | Hai đèn phanh sáng trong thời gian nguồn ADAS còn hiệu lực. |
 | `010#00`, `011#01` | Hai đèn phanh sáng theo ECM. Gửi `011#00` để tắt. |
-| `021#15B9` | 210 RPM, 185 km/h; vạch đường chạy. Gửi `021#0000` để dừng vạch. |
+| `021#1532` | 210 RPM, 50 km/h. Vạch đường chạy. |
+| `021#3278` | 500 RPM, 120 km/h. |
+| `021#64F0` | 1000 RPM, 240 km/h. Gửi `021#0000` để dừng vạch. |
 | `030#0328020F0105` | Nháy cả hai bên (40 cm trái, 5 cm phải) và icon phía trước (15 cm). |
 | `030#003C020FFFFF` | Chỉ cảnh báo phía trước ở 15 cm. |
 | `060#01`, `060#04`, `060#07`, `060#00` | Trái, phải, hazard cùng pha, tắt. |

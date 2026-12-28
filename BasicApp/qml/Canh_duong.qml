@@ -5,19 +5,19 @@ Item {
     width: 1024
     height: 600
     property real detailRenderScale: 2
-    property real rpmVal: 0
+    property real speedKmh: 0
     property bool motionValid: false
     property real rateSmoothingMs: 300
     property real dashSpeedMultiplier: 3.0
     property real displayedDashRate: 0
     readonly property real targetDashRate:
-        motionValid && isFinite(rpmVal) && rpmVal > 0 ? dashSpacingsPerSecond : 0
+        motionValid && isFinite(speedKmh) && speedKmh > 0 ? dashSpacingsPerSecond : 0
     readonly property bool laneMoving: targetDashRate > 0 || displayedDashRate > 0
-    // Phase advances by one dash spacing, so changing RPM never restarts it.
+    // Giu nhip cu 8,4 khoang vach/giay o 240 km/h, doc lap ti so truyen.
     property real lanePhase: 0
     property double lastLaneUpdateMs: 0
     readonly property real dashSpacingsPerSecond:
-        dashSpeedMultiplier * (0.1 + Math.min(Math.max(rpmVal, 0), 3000) * 0.01)
+        dashSpeedMultiplier * (0.1 + Math.min(Math.max(speedKmh, 0), 240) / 240 * 2.7)
 
     onLaneMovingChanged: lastLaneUpdateMs = Date.now()
     onVisibleChanged: lastLaneUpdateMs = Date.now()
@@ -30,7 +30,7 @@ Item {
         var previous = displayedDashRate
         var target = targetDashRate
         // Tich phan toc do da lam mem theo thoi gian, giu pha lien tuc khi doi
-        // RPM. Khong restart animation khi CAN den muon hoac duoc cap nhat.
+        // toc do. Khong restart animation khi CAN den muon hoac duoc cap nhat.
         var travel = target * elapsed + (previous - target) * tau * (1 - decay)
         lanePhase = (lanePhase + Math.max(0, travel)) % 1
         var next = target + (previous - target) * decay

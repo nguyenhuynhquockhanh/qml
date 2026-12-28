@@ -32,6 +32,14 @@ int main(int argc, char *argv[])
 
     // Real ECM Cluster payload: encoded RPM and simulated km/h are independent.
     CHECK(!model.motionValid());
+    // JGB37-520: ECM rounds RPM/10 and model km/h independently.
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0x32})) == Kind::Motion);
+    CHECK(model.rpm() == 210 && model.speed() == 50);
+    model.clearMotion();
+    CHECK(decoder.applyFrame(makeFrame(0x021, {0x64, 0xF0})) == Kind::Motion);
+    CHECK(model.rpm() == 1000 && model.speed() == 240);
+    model.clearMotion();
+    // Historical captures from the previous motor still use the same wire format.
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9})) == Kind::Motion);
     CHECK(model.motionValid() && model.rpm() == 210 && model.speed() == 185);
     CHECK(decoder.applyFrame(makeFrame(0x021, {0x15, 0xB9, 40, 0, 0x80, 0x06, 60, 65})) == Kind::Ignored);

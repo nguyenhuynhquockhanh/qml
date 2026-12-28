@@ -60,8 +60,9 @@ Item {
         width: 344
         height: 344
         minValue: 0
-        maxValue: 300
-        majorStep: 50
+        // JGB37-520: 1000 rpm o 240 km/h, con khoang hien thi khi vuot moc.
+        maxValue: 1200
+        majorStep: 200
         minorTicksPerStep: 4
         value: root.rpmVal
         valueValid: root.rpmValid
@@ -69,7 +70,7 @@ Item {
         unitText: "rpm"
         accentColor: "#79d5ef"
         dangerColor: "#ff3558"
-        dangerStart: 250
+        dangerStart: 1000
         displayDecimals: 0
         outputScale: root.rasterScale
         showSubGauge: true

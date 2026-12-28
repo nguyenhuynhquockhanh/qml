@@ -132,43 +132,48 @@ int main(int argc, char **argv)
     odo->setProperty("motionFresh", false);
 
     auto road = load(engine, base, "Canh_duong.qml");
-    for (int rpm : {0, 100, 300, 3000}) {
-        road->setProperty("rpmVal", rpm);
-        require(std::abs(road->property("dashSpacingsPerSecond").toDouble()
-                         - 3 * (0.1 + rpm * 0.01)) < 0.000001,
-                "Road dash rate must be 1.5 times the previous 2x rate");
+    road->setProperty("motionValid", true);
+    for (int speed : {0, 50, 120, 240}) {
+        road->setProperty("speedKmh", speed);
+        const double expected = speed == 0 ? 0 : 0.3 + 8.1 * speed / 240;
+        require(std::abs(road->property("targetDashRate").toDouble() - expected) < 0.000001,
+                "Road speed must preserve the calibrated dash rate in km/h");
     }
     // Reproduce the receive gap through the real cluster wiring. Freshness
     // expires at 350ms but the gauge sample remains display-valid for 5s.
     auto cluster = load(engine, base, "Giao_dien_cum_dong_ho.qml");
     cluster->setProperty("motionValid", true);
     cluster->setProperty("motionFresh", true);
-    cluster->setProperty("rpmVal", 100);
+    cluster->setProperty("speedVal", 120);
+    cluster->setProperty("rpmVal", 500);
     QObject *movingRoad = cluster->findChild<QObject *>("roadMotion");
     require(movingRoad, "Road must be wired into the cluster");
-    movingRoad->setProperty("displayedDashRate", 3.3);
+    cluster->setProperty("rpmVal", 1000);
+    require(std::abs(movingRoad->property("targetDashRate").toDouble() - 4.35) < 0.000001,
+            "RPM alone must not accelerate the road");
+    movingRoad->setProperty("displayedDashRate", 4.35);
     movingRoad->setProperty("lastLaneUpdateMs", 1000.0);
     movingRoad->setProperty("lanePhase", 0.13);
     cluster->setProperty("motionFresh", false);
     require(movingRoad->property("targetDashRate").toDouble() > 0,
             "Short CAN expiry must not stop road motion while gauges hold the sample");
     for (int i = 1; i <= 60; ++i) advance(movingRoad, 1000.0 + i * 50);
-    require(std::abs(movingRoad->property("lanePhase").toDouble() - 0.03) < 0.000001,
-            "Three-second receive gap must advance continuously using the held RPM");
+    require(std::abs(movingRoad->property("lanePhase").toDouble() - 0.18) < 0.000001,
+            "Three-second receive gap must advance continuously using the held speed");
     const double beforeAcceleration = movingRoad->property("lanePhase").toDouble();
-    cluster->setProperty("rpmVal", 300);
+    cluster->setProperty("speedVal", 240);
     require(movingRoad->property("lanePhase").toDouble() == beforeAcceleration,
-            "RPM change must not reset phase");
+            "Speed change must not reset phase");
     advance(movingRoad, 4050.0);
     const double acceleratingRate = movingRoad->property("displayedDashRate").toDouble();
-    require(acceleratingRate > 3.3 && acceleratingRate < 4.5,
-            "Road velocity must ease toward new RPM instead of jumping");
-    cluster->setProperty("rpmVal", 0);
+    require(acceleratingRate > 4.35 && acceleratingRate < 5.2,
+            "Road velocity must ease toward new speed instead of jumping");
+    cluster->setProperty("speedVal", 0);
     require(movingRoad->property("laneMoving").toBool(), "A real zero sample must decelerate smoothly");
     for (int i = 1; i <= 32; ++i) advance(movingRoad, 4050.0 + i * 100);
     require(!movingRoad->property("laneMoving").toBool(), "Valid zero must eventually stop the road");
-    cluster->setProperty("rpmVal", 300);
-    movingRoad->setProperty("displayedDashRate", 9.3);
+    cluster->setProperty("speedVal", 240);
+    movingRoad->setProperty("displayedDashRate", 8.4);
     movingRoad->setProperty("lastLaneUpdateMs", 6000.0);
     cluster->setProperty("motionValid", false);
     for (int i = 1; i <= 32; ++i) advance(movingRoad, 6000.0 + i * 100);
@@ -227,7 +232,11 @@ int main(int argc, char **argv)
     QObject *speedLabel = speedGauge->findChild<QObject *>("gaugeValueLabel");
     require(speedLabel, "Speed number must be present");
     gauges->setProperty("speedVal", 240);
-    gauges->setProperty("rpmVal", 300);
+    require(rpmGauge->property("maxValue").toInt() == 1200
+            && rpmGauge->property("majorStep").toInt() == 200
+            && rpmGauge->property("dangerStart").toInt() == 1000,
+            "JGB37-520 tachometer must retain headroom above 1000 rpm");
+    gauges->setProperty("rpmVal", 1000);
     gauges->setProperty("speedValid", true);
     gauges->setProperty("rpmValid", true);
     require(speedGauge->property("displayedValue").toDouble() == 0
@@ -240,7 +249,7 @@ int main(int argc, char **argv)
         const double rpm = rpmGauge->property("displayedValue").toDouble();
         require(speed >= previousSpeed && speed - previousSpeed < 60 && speed < 240,
                 "Full-throttle sweep must traverse intermediate readings without a large step");
-        require(speed / 240 <= rpm / 300 + 0.02,
+        require(speed / 240 <= rpm / 1000 + 0.02,
                 "Speed must respond more slowly than RPM after the same normalized step");
         require(std::abs(speedGauge->property("progress").toDouble() - speed / 240) < 0.000001,
                 "Arc must use the same displayed value as the gauge number");
@@ -249,12 +258,17 @@ int main(int argc, char **argv)
         previousSpeed = speed;
     }
     require(previousSpeed > 0, "Gauge animation must actually move");
-    require(rpmGauge->property("displayedValue").toDouble() / 300 - previousSpeed / 240 > 0.10,
+    require(rpmGauge->property("displayedValue").toDouble() / 1000 - previousSpeed / 240 > 0.10,
             "Speed must have noticeably more smoothing than the unchanged RPM gauge");
     waitMs(2200);
     require(speedGauge->property("displayedValue").toDouble() == 240
-            && rpmGauge->property("displayedValue").toDouble() == 300,
+            && rpmGauge->property("displayedValue").toDouble() == 1000,
             "A held full-scale target must reach the exact reading");
+    QObject *rpmLabel = rpmGauge->findChild<QObject *>("gaugeValueLabel");
+    require(rpmLabel && rpmLabel->property("text").toString() == "1000"
+            && rpmLabel->property("paintedWidth").toDouble() < rpmGauge->property("dialSize").toDouble() * 0.40
+            && std::abs(rpmGauge->property("progress").toDouble() - 1000.0 / 1200) < 0.000001,
+            "Four-digit RPM must fit between ticks and match the arc at 240 km/h");
 
     // Retarget in mid-sweep without jumping or restarting from zero.
     gauges->setProperty("speedVal", 0);
